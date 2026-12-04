@@ -338,13 +338,11 @@
     .stock-table .stock-unit-column { width: 10%; }
     .stock-table .stock-price-column { width: 12%; }
     .stock-table .stock-availability-column { width: 10%; }
-    .stock-table .stock-action-column { width: 6%; }
     .stock-table th { padding: 0 5px 3px; color: var(--muted); font-size: .61rem; font-weight: 700; text-align: left; }
     .stock-table td { padding: 0 3px; }
     .stock-table input, .stock-table select { height: 33px; padding: 5px 6px; font-size: .69rem; }
     .stock-table input[type="number"] { font-size: .68rem; }
     .stock-table input[type="checkbox"] { width: 16px; height: 16px; margin: 0 auto; padding: 0; accent-color: var(--success); }
-    .stock-table .remove-stock { width: 31px; height: 31px; border: 0; border-radius: 6px; background: rgba(239, 68, 68, .12); color: #fca5a5; font-size: 1rem; }
     .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
     .settings-actions .button { min-height: 33px; font-size: .68rem; }
     .rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -427,6 +425,9 @@
   </header>
 
   <main>
+    <p id="sheetConnectionStatus" class="demo-note" role="status" aria-live="polite">
+      Connect to the Google Sheet before preparing or saving an estimate. Cached or example settings are shown until then.
+    </p>
     <div class="layout">
       <div class="form-column">
         <section class="card" aria-labelledby="part-heading">
@@ -595,11 +596,16 @@
             <div class="quote-actions">
               <button id="newQuote" class="button" type="button">New quote</button>
               <button id="exportPdf" class="button export-pdf primary" type="button">Export PDF</button>
+              <button id="saveEstimate" class="button" type="button" disabled>Save estimate to Sheet</button>
             </div>
             <details class="settings">
               <summary>Stock &amp; rates</summary>
               <div class="settings-content">
-                <p class="settings-note">Saved on this device for now. This catalog is structured to move to a shared Google Sheet later.</p>
+                <p class="settings-note">Settings are read from the Google Sheet. Edit Stock and Parameters there, then refresh here.</p>
+                <div class="settings-actions">
+                  <button id="connectSheet" class="button" type="button">Connect / refresh Google Sheet</button>
+                  <button id="exportCatalog" class="button" type="button">Export catalog CSV</button>
+                </div>
                 <div class="settings-group-title">Stock catalog</div>
                 <div class="stock-table-wrap">
                   <table class="stock-table">
@@ -610,17 +616,10 @@
                       <col class="stock-unit-column">
                       <col class="stock-price-column">
                       <col class="stock-availability-column">
-                      <col class="stock-action-column">
                     </colgroup>
-                    <thead><tr><th>Material / stock</th><th>Length</th><th>Ø</th><th>Unit</th><th>Price</th><th>In stock</th><th></th></tr></thead>
+                    <thead><tr><th>Material / stock</th><th>Length</th><th>Ø</th><th>Unit</th><th>Price</th><th>In stock</th></tr></thead>
                     <tbody id="stockRows"></tbody>
                   </table>
-                </div>
-                <div class="settings-actions">
-                  <button id="addStock" class="button" type="button">+ Add stock</button>
-                  <button id="exportCatalog" class="button" type="button">Export catalog CSV</button>
-                  <button id="importCatalog" class="button" type="button">Import catalog CSV</button>
-                  <input id="catalogFile" class="hidden-file" type="file" accept=".csv,text/csv">
                 </div>
                 <div class="settings-group-heading">
                   <div class="settings-group-title">Material removal rates</div>
@@ -687,14 +686,12 @@
                     <input id="hexSecondsPerMm" type="number" min="0" step="any" aria-describedby="hexSecondsPerMmHelp">
                   </div>
                 </div>
-                <div class="settings-actions"><button id="resetConfig" class="button" type="button">Restore example data</button></div>
                 <p class="footer-note">Drilled-hole, thread, external-thread, and hex-socket rates are in seconds/mm and multiplied by finished part length in millimeters; second-operation time is entered in minutes per part and charged at the shop rate.</p>
                 <p class="footer-note">Material is prorated by stock length used (finished part length plus length allowance) × quantity. Custom tooling is charged at the customer-paid share; PITA applies to labor only, and Rush to material, labor, and setup. Scrap/reuse, finishing, tax, and other special tooling are not included.</p>
               </div>
             </details>
           </div>
         </aside>
-        <div class="demo-note"><strong>Prototype data:</strong> example stock prices and shop rates are placeholders. Replace them in “Stock &amp; rates” before using a quote with a customer.</div>
       </div>
     </div>
     <section id="printDocument" class="print-document" aria-labelledby="printHeading">
@@ -741,10 +738,24 @@
     </section>
   </main>
 
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
     const CONFIG_KEY = "billetBillyConfigV1";
     const QUOTE_KEY = "billetBillyQuoteV1";
     const ESTIMATE_COUNTER_KEY = "billetBillyEstimateCounterV1";
+    const GOOGLE_SHEETS_ID = "1U7dEdraYcEKlzVlae49yVVhXPZAwikL1au_Dy539_IY";
+    const GOOGLE_OAUTH_CLIENT_ID = "429802235303-mormj6ok8g8t1ps58vfpod3mrm9kb228.apps.googleusercontent.com";
+    const GOOGLE_SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+    const STOCK_SHEET_TAB = "Stock";
+    const PARAMETERS_SHEET_TAB = "Parameters";
+    const ESTIMATES_SHEET_TAB = "Estimates";
+    const ESTIMATE_HEADERS = [
+      "createdAt", "estimateNumber", "customer", "partName", "quantity", "material",
+      "length", "diameter", "unit", "stockId", "stockMaterial", "stockLength",
+      "stockDiameter", "stockUnit", "stockPrice", "materialCost", "laborCost",
+      "rushCost", "customToolingCost", "pitaCost", "setupCost", "totalCost",
+      "notes", "quoteData"
+    ];
     const SUPPORTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
     const MAX_SCREENSHOT_SIZE_BYTES = 3 * 1024 * 1024;
     const PITA_MAX = 5;
@@ -786,6 +797,10 @@
     let config = loadConfig();
     let quote = loadQuote();
     let saveTimer;
+    let settingsLoadedFromSheet = false;
+    let googleAccessToken = "";
+    let googleAccessTokenExpiresAt = 0;
+    let savedEstimateNumber = "";
 
     function generateEstimateNumber() {
       const date = new Date();
@@ -947,10 +962,6 @@
       quote.secondOpsMinutes = legacySecondOpMinutes;
       if (legacySetupHours !== null) quote.setupHours = legacySetupHours;
       return quote;
-    }
-
-    function persistConfig() {
-      localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
     }
 
     function persistQuote() {
@@ -1184,7 +1195,7 @@
       quote.material = selected;
       select.innerHTML = materials.length
         ? materials.map(material => `<option value="${escapeHtml(material)}">${escapeHtml(material)}</option>`).join("")
-        : '<option value="">Add stock in settings</option>';
+        : '<option value="">No stock loaded</option>';
       select.value = selected;
     }
 
@@ -1198,7 +1209,7 @@
           <div class="field">
             <label for="materialRemovalRate${index}"><span>${escapeHtml(material)}</span><span class="field-unit">cm³/min</span></label>
             <input id="materialRemovalRate${index}" data-material-removal-rate="${escapeHtml(material)}"
-              type="number" min="0.1" step="any" value="${escapeHtml(rate)}"
+              type="number" min="0.1" step="any" value="${escapeHtml(rate)}" disabled
               aria-label="${escapeHtml(material)} material removal rate in cubic centimeters per minute">
           </div>`);
       });
@@ -1337,17 +1348,19 @@
 
     function renderSettings() {
       const tbody = document.getElementById("stockRows");
-      tbody.innerHTML = config.stock.map((stock, index) => `
-        <tr data-stock-index="${index}">
-          <td><input data-key="material" aria-label="Stock material" value="${escapeHtml(stock.material)}"></td>
-          <td><input data-key="length" aria-label="Stock length" type="number" min="0" step="any" value="${escapeHtml(stock.length)}"></td>
-          <td><input data-key="diameter" aria-label="Stock diameter" type="number" min="0" step="any" value="${escapeHtml(stock.diameter)}"></td>
-          <td><select data-key="unit" aria-label="Stock unit"><option value="in" ${stock.unit === "in" ? "selected" : ""}>in</option><option value="mm" ${stock.unit === "mm" ? "selected" : ""}>mm</option></select></td>
-          <td><input data-key="price" aria-label="Price per stock blank" type="number" min="0" step="any" value="${escapeHtml(stock.price)}"></td>
-          <td><input data-key="inStock" aria-label="${escapeHtml(stock.material)} ${escapeHtml(stock.length)} ${escapeHtml(stock.unit || "in")} in stock" type="checkbox" ${stock.inStock ? "checked" : ""}></td>
-          <td><button class="remove-stock" type="button" aria-label="Remove stock row">×</button></td>
+      tbody.innerHTML = config.stock.map(stock => `
+        <tr>
+          <td>${escapeHtml(stock.material)}</td>
+          <td>${escapeHtml(stock.length)}</td>
+          <td>${escapeHtml(stock.diameter)}</td>
+          <td>${escapeHtml(stock.unit || "in")}</td>
+          <td>${escapeHtml(money(stock.price))}</td>
+          <td>${stock.inStock ? "Yes" : "No"}</td>
         </tr>`).join("");
-      Object.keys(config.rates).forEach(key => setInputValue(key, config.rates[key]));
+      Object.keys(config.rates).forEach(key => {
+        setInputValue(key, config.rates[key]);
+        document.getElementById(key).disabled = true;
+      });
       document.getElementById("materialRemovalRates").replaceChildren();
       renderMaterialRemovalRates();
       renderMaterials();
@@ -1444,94 +1457,13 @@
       });
     });
 
-    document.getElementById("stockRows").addEventListener("change", event => {
-      const input = event.target.closest("[data-key]");
-      if (!input) return;
-      const row = input.closest("[data-stock-index]");
-      const stock = config.stock[Number(row.dataset.stockIndex)];
-      const key = input.dataset.key;
-      stock[key] = key === "inStock" ? input.checked : key === "material" || key === "unit" ? input.value : numberOrZero(input.value);
-      persistConfig();
-      document.getElementById("materialRemovalRates").replaceChildren();
-      renderMaterialRemovalRates();
-      renderMaterials();
-      renderQuote();
-    });
-    document.getElementById("stockRows").addEventListener("click", event => {
-      const button = event.target.closest(".remove-stock");
-      if (!button) return;
-      const row = button.closest("[data-stock-index]");
-      config.stock.splice(Number(row.dataset.stockIndex), 1);
-      quote.stockId = "";
-      persistConfig();
-      renderSettings();
-    });
-
-    Object.keys(config.rates).forEach(key => {
-      document.getElementById(key).addEventListener("input", event => {
-        config.rates[key] = numberOrZero(event.target.value);
-        persistConfig();
-        renderQuote();
-      });
-    });
-    document.getElementById("materialRemovalRates").addEventListener("input", event => {
-      const input = event.target.closest("[data-material-removal-rate]");
-      if (!input) return;
-      const rate = Number(input.value);
-      if (!Number.isFinite(rate) || rate <= 0) {
-        input.setCustomValidity("Enter a rate greater than zero.");
-        input.reportValidity();
-        return;
-      }
-      input.setCustomValidity("");
-      config.materialRemovalRates[input.dataset.materialRemovalRate] = rate;
-      persistConfig();
-      renderQuote();
-    });
-    document.getElementById("addStock").addEventListener("click", () => {
-      config.stock.push({
-        id: `stock-${Date.now()}`, material: "New material", length: 6, diameter: 1,
-        unit: "in", price: 0, inStock: false
-      });
-      persistConfig();
-      renderSettings();
-      document.querySelector(".settings").open = true;
-      document.getElementById("stockRows").lastElementChild.querySelector('[data-key="material"]').focus();
-    });
-    document.getElementById("resetConfig").addEventListener("click", () => {
-      config = clone(DEFAULT_CONFIG);
-      quote.stockId = "";
-      persistConfig();
-      renderSettings();
-    });
-
     function csvCell(value) {
       const text = String(value == null ? "" : value);
       return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
     }
 
-    function parseCsv(text) {
-      const rows = [];
-      let row = [], cell = "", quoted = false;
-      for (let i = 0; i < text.length; i++) {
-        const char = text[i];
-        if (quoted) {
-          if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-          else if (char === '"') quoted = false;
-          else cell += char;
-        } else if (char === '"' && cell.length === 0) quoted = true;
-        else if (char === ",") { row.push(cell); cell = ""; }
-        else if (char === "\n" || char === "\r") {
-          if (char === "\r" && text[i + 1] === "\n") i++;
-          row.push(cell); rows.push(row); row = []; cell = "";
-        } else cell += char;
-      }
-      if (cell.length || row.length) { row.push(cell); rows.push(row); }
-      return rows;
-    }
-
     document.getElementById("exportCatalog").addEventListener("click", () => {
-      const header = ["material", "length", "diameter", "unit", "price", "inStock"];
+      const header = ["id", "material", "length", "diameter", "unit", "price", "inStock"];
       const lines = [header.join(","), ...config.stock.map(stock => header.map(key => csvCell(stock[key])).join(","))];
       const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -1541,47 +1473,247 @@
       link.click();
       URL.revokeObjectURL(url);
     });
-    document.getElementById("importCatalog").addEventListener("click", () => document.getElementById("catalogFile").click());
-    document.getElementById("catalogFile").addEventListener("change", async event => {
-      const file = event.target.files[0];
-      if (!file) return;
+
+    function parseSheetRows(values, requiredHeaders, tabName) {
+      if (!Array.isArray(values) || !values.length) {
+        throw new Error(`${tabName} is empty. Add its header row and data in the Google Sheet.`);
+      }
+      const headers = values[0].map(value => String(value).trim().toLowerCase());
+      if (new Set(headers).size !== headers.length) {
+        throw new Error(`${tabName} has duplicate column headers.`);
+      }
+      const indexes = Object.fromEntries(headers.map((header, index) => [header, index]));
+      const missingHeaders = requiredHeaders.filter(header => !Object.prototype.hasOwnProperty.call(indexes, header.toLowerCase()));
+      if (missingHeaders.length) {
+        throw new Error(`${tabName} is missing required columns: ${missingHeaders.join(", ")}.`);
+      }
+      return values.slice(1)
+        .map(row => Object.fromEntries(headers.map((header, index) => [header, String(row[index] ?? "").trim()])))
+        .filter(row => Object.values(row).some(value => value !== ""));
+    }
+
+    async function readSheetRange(range, accessToken) {
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${GOOGLE_SHEETS_ID}/values/${encodeURIComponent(range)}`;
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const response = await fetch(url, { headers });
+      let payload;
       try {
-        const rows = parseCsv(await file.text());
-        const headers = rows.shift().map(header => header.trim().toLowerCase());
-        const required = ["material", "length", "unit", "price"];
-        const hasLegacyDimensions = headers.includes("width") && headers.includes("thickness");
-        if (!required.every(header => headers.includes(header)) ||
-            (!headers.includes("diameter") && !hasLegacyDimensions)) {
-          throw new Error("CSV needs material, length, unit, and price columns, plus diameter (or legacy width and thickness) columns.");
-        }
-        const imported = rows.filter(row => row.some(value => value.trim())).map(row => {
-          const data = Object.fromEntries(headers.map((header, index) => [header, row[index] || ""]));
-          const diameter = headers.includes("diameter")
-            ? Number(data.diameter)
-            : Math.min(Number(data.width), Number(data.thickness));
-          const stock = {
-            id: `stock-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            material: data.material.trim(),
-            length: Number(data.length), diameter,
-            unit: data.unit.trim().toLowerCase(), price: Number(data.price),
-            inStock: String(data.instock || "").trim().toLowerCase() === "true"
-          };
-          if (!stock.material || ![stock.length, stock.diameter, stock.price].every(Number.isFinite) ||
-              [stock.length, stock.diameter, stock.price].some(value => value < 0) ||
-              !["in", "mm"].includes(stock.unit)) {
-            throw new Error("Each row needs a material, non-negative dimensions and price, and unit 'in' or 'mm'.");
-          }
-          return stock;
-        });
-        if (!imported.length) throw new Error("The CSV has no stock rows to import.");
-        config.stock = imported;
-        quote.stockId = "";
-        persistConfig();
-        renderSettings();
+        payload = await response.json();
       } catch (error) {
-        alert(`Could not import catalog: ${error.message}`);
+        throw new Error(`Google Sheets returned an unreadable response (${response.status}).`);
+      }
+      if (!response.ok) {
+        const message = payload.error && payload.error.message;
+        throw new Error(message || `Google Sheets request failed (${response.status}).`);
+      }
+      return Array.isArray(payload.values) ? payload.values : [];
+    }
+
+    function parseNumber(value, label, { min = 0, exclusiveMin = false } = {}) {
+      const number = Number(value);
+      if (!value || !Number.isFinite(number) || (exclusiveMin ? number <= min : number < min)) {
+        throw new Error(`${label} must be a number ${exclusiveMin ? "greater than" : "at least"} ${min}.`);
+      }
+      return number;
+    }
+
+    async function loadSheetConfig(accessToken) {
+      const [stockValues, parameterValues] = await Promise.all([
+        readSheetRange(`${STOCK_SHEET_TAB}!A:G`, accessToken),
+        readSheetRange(`${PARAMETERS_SHEET_TAB}!A:B`, accessToken)
+      ]);
+      const stockRows = parseSheetRows(
+        stockValues, ["id", "material", "length", "diameter", "unit", "price", "inStock"], STOCK_SHEET_TAB
+      );
+      if (!stockRows.length) throw new Error("Stock has no catalog rows.");
+      const stockIds = new Set();
+      const stock = stockRows.map((row, index) => {
+        const rowLabel = `${STOCK_SHEET_TAB} row ${index + 2}`;
+        const material = row.material.trim();
+        const unit = row.unit.trim().toLowerCase();
+        const inStockValue = row.instock.toLowerCase();
+        if (!row.id || !material || !["in", "mm"].includes(unit)) {
+          throw new Error(`${rowLabel} needs an id, material, and unit 'in' or 'mm'.`);
+        }
+        if (stockIds.has(row.id)) throw new Error(`${rowLabel} has a duplicate stock id '${row.id}'.`);
+        stockIds.add(row.id);
+        if (!["true", "false", "yes", "no", "1", "0"].includes(inStockValue)) {
+          throw new Error(`${rowLabel} inStock must be TRUE or FALSE.`);
+        }
+        return {
+          id: row.id,
+          material,
+          length: parseNumber(row.length, `${rowLabel} length`, { min: 0, exclusiveMin: true }),
+          diameter: parseNumber(row.diameter, `${rowLabel} diameter`, { min: 0, exclusiveMin: true }),
+          unit,
+          price: parseNumber(row.price, `${rowLabel} price`),
+          inStock: ["true", "yes", "1"].includes(inStockValue)
+        };
+      });
+
+      const parameterRows = parseSheetRows(parameterValues, ["key", "value"], PARAMETERS_SHEET_TAB);
+      const parameterValuesByKey = new Map();
+      parameterRows.forEach((row, index) => {
+        if (!row.key) throw new Error(`${PARAMETERS_SHEET_TAB} row ${index + 2} is missing a key.`);
+        if (parameterValuesByKey.has(row.key)) {
+          throw new Error(`${PARAMETERS_SHEET_TAB} has a duplicate '${row.key}' setting.`);
+        }
+        parameterValuesByKey.set(row.key, row.value);
+      });
+      const rates = {};
+      Object.keys(DEFAULT_CONFIG.rates).forEach(key => {
+        if (!parameterValuesByKey.has(key)) throw new Error(`Parameters is missing the '${key}' setting.`);
+        rates[key] = parseNumber(parameterValuesByKey.get(key), `Parameters ${key}`);
+      });
+      if (rates.batchSpeedupHalfLifeQty <= 0) {
+        throw new Error("Parameters batchSpeedupHalfLifeQty must be greater than zero.");
+      }
+
+      const materialRemovalRates = {};
+      [...new Set(stock.map(item => item.material))].forEach(material => {
+        const key = `materialRemovalRate:${material}`;
+        if (!parameterValuesByKey.has(key)) {
+          throw new Error(`Parameters is missing '${key}'.`);
+        }
+        materialRemovalRates[material] = parseNumber(
+          parameterValuesByKey.get(key), `Parameters ${key}`, { min: 0, exclusiveMin: true }
+        );
+      });
+      return { stock, rates, materialRemovalRates };
+    }
+
+    function requestGoogleAccessToken() {
+      if (!GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID === "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID") {
+        return Promise.reject(new Error("Set GOOGLE_OAUTH_CLIENT_ID in index.html before connecting."));
+      }
+      const oauth = window.google && window.google.accounts && window.google.accounts.oauth2;
+      if (!oauth) return Promise.reject(new Error("Google sign-in is still loading. Try again in a moment."));
+      return new Promise((resolve, reject) => {
+        const tokenClient = oauth.initTokenClient({
+          client_id: GOOGLE_OAUTH_CLIENT_ID,
+          scope: GOOGLE_SHEETS_SCOPE,
+          callback: response => {
+            if (response.error) {
+              reject(new Error(response.error_description || response.error));
+              return;
+            }
+            if (!response.access_token) {
+              reject(new Error("Google did not return an access token."));
+              return;
+            }
+            googleAccessToken = response.access_token;
+            googleAccessTokenExpiresAt = Date.now() + Number(response.expires_in || 3600) * 1000;
+            resolve(googleAccessToken);
+          },
+          error_callback: error => reject(new Error(error.message || "Google sign-in was cancelled."))
+        });
+        tokenClient.requestAccessToken({ prompt: "" });
+      });
+    }
+
+    function setSheetStatus(message, isError = false) {
+      const status = document.getElementById("sheetConnectionStatus");
+      status.textContent = message;
+      status.style.borderColor = isError ? "rgba(239, 68, 68, .55)" : "";
+      status.style.color = isError ? "#fca5a5" : "";
+    }
+
+    document.getElementById("connectSheet").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      setSheetStatus("Connecting to Google Sheets…");
+      try {
+        const accessToken = await requestGoogleAccessToken();
+        const loadedConfig = await loadSheetConfig(accessToken);
+        config = loadedConfig;
+        settingsLoadedFromSheet = true;
+        quote.stockId = "";
+        renderSettings();
+        document.getElementById("saveEstimate").disabled = savedEstimateNumber === quote.estimateNumber;
+        setSheetStatus("Settings loaded. Verify the example prices and rates in the Sheet before quoting customers.");
+      } catch (error) {
+        console.error("Could not load settings from Google Sheets.", error);
+        setSheetStatus(`Could not connect to Google Sheets: ${error.message}`, true);
       } finally {
-        event.target.value = "";
+        button.disabled = false;
+      }
+    });
+
+    async function appendEstimateToSheet(accessToken) {
+      const estimateRange = `${ESTIMATES_SHEET_TAB}!A:X`;
+      const currentHeaders = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A1:X1`, accessToken);
+      const headers = (currentHeaders[0] || []).map(value => String(value).trim());
+      if (JSON.stringify(headers) !== JSON.stringify(ESTIMATE_HEADERS)) {
+        throw new Error(`Set the Estimates header row to exactly: ${ESTIMATE_HEADERS.join(", ")}.`);
+      }
+
+      const estimateNumber = ensureEstimateNumber();
+      const existingEstimates = await readSheetRange(`${ESTIMATES_SHEET_TAB}!B2:B`, accessToken);
+      if (existingEstimates.some(row => String(row[0] || "").trim() === estimateNumber)) {
+        throw new Error(`${estimateNumber} is already in Estimates. Start a new quote before saving.`);
+      }
+
+      const stock = config.stock.find(item => item.id === quote.stockId);
+      const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
+      const ready = Boolean(stock && numberOrZero(quote.length) > 0 && numberOrZero(quote.diameter) > 0);
+      if (!settingsLoadedFromSheet || !ready) {
+        throw new Error("Connect to the Sheet and enter dimensions that match a stock blank first.");
+      }
+      const totals = estimateQuoteTotals(quantity, stock);
+      const savedQuote = { ...quote };
+      delete savedQuote.partImage;
+      const row = [
+        new Date().toISOString(), estimateNumber, quote.customer, quote.partName, quantity,
+        quote.material, quote.length, quote.diameter, quote.unit, stock.id, stock.material,
+        stock.length, stock.diameter, stock.unit, stock.price, totals.materialCost, totals.laborCost,
+        totals.rushCost, customToolingSplit().customer, totals.pitaCost, totals.setupCost,
+        totals.total, quote.notes, JSON.stringify(savedQuote)
+      ];
+      const url = `https://sheets.googleapis.com/v4/spreadsheets/${GOOGLE_SHEETS_ID}/values/${encodeURIComponent(estimateRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ values: [row] })
+      });
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        throw new Error(`Google Sheets returned an unreadable response (${response.status}).`);
+      }
+      if (!response.ok) {
+        const message = payload.error && payload.error.message;
+        throw new Error(message || `Could not append estimate (${response.status}).`);
+      }
+    }
+
+    document.getElementById("saveEstimate").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      if (!settingsLoadedFromSheet) {
+        setSheetStatus("Connect to the Google Sheet before saving an estimate.", true);
+        return;
+      }
+      if (savedEstimateNumber === quote.estimateNumber) {
+        setSheetStatus("This estimate is already saved. Start a new quote to save another.", true);
+        return;
+      }
+      button.disabled = true;
+      setSheetStatus("Saving estimate to Google Sheets…");
+      try {
+        const accessToken = googleAccessToken && googleAccessTokenExpiresAt > Date.now() + 30000
+          ? googleAccessToken
+          : await requestGoogleAccessToken();
+        await appendEstimateToSheet(accessToken);
+        savedEstimateNumber = ensureEstimateNumber();
+        setSheetStatus(`Estimate ${savedEstimateNumber} saved to the Estimates tab.`);
+      } catch (error) {
+        console.error("Could not save estimate to Google Sheets.", error);
+        setSheetStatus(`Could not save estimate: ${error.message}`, true);
+      } finally {
+        button.disabled = !settingsLoadedFromSheet || savedEstimateNumber === quote.estimateNumber;
       }
     });
 
@@ -1657,6 +1789,10 @@
     }
 
     document.getElementById("exportPdf").addEventListener("click", async () => {
+      if (!settingsLoadedFromSheet) {
+        setSheetStatus("Connect to the Google Sheet before exporting an estimate.", true);
+        return;
+      }
       renderPrintDocument();
       const printImage = document.getElementById("printPartImage");
       if (!printImage.hidden) {
@@ -1692,11 +1828,13 @@
     document.getElementById("newQuote").addEventListener("click", () => {
       if (!window.confirm("Start a new quote? This clears the current draft on this device.")) return;
       quote = clone(DEFAULT_QUOTE);
+      savedEstimateNumber = "";
       localStorage.removeItem(QUOTE_KEY);
       applyQuoteToForm();
       ensureEstimateNumber();
       renderPartImage();
       document.getElementById("partImageStatus").textContent = "";
+      document.getElementById("saveEstimate").disabled = !settingsLoadedFromSheet;
     });
 
     renderSettings();
