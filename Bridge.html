@@ -6,7 +6,7 @@
   </head>
   <body>
     <script>
-      const allowedParentOrigin = <?!= JSON.stringify(allowedParentOrigin) ?>;
+      const allowedParentOrigins = <?!= JSON.stringify(allowedParentOrigins) ?>;
       const allowedMethods = new Set([
         "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow",
         "getEstimateImage"
@@ -24,7 +24,7 @@
       }
 
       window.addEventListener("message", event => {
-        if (event.source !== window.top || event.origin !== allowedParentOrigin) return;
+        if (event.source !== window.top || !allowedParentOrigins.includes(event.origin)) return;
         const request = event.data;
         if (!request || request.type !== "billet-billy-rpc" ||
             typeof request.id !== "string" || !allowedMethods.has(request.method) ||
@@ -44,7 +44,8 @@
         method.apply(runner, request.args);
       });
 
-      window.top.postMessage({ type: "billet-billy-bridge-ready" }, allowedParentOrigin);
+      const readyMessage = { type: "billet-billy-bridge-ready" };
+      allowedParentOrigins.forEach(origin => window.top.postMessage(readyMessage, origin));
     </script>
   </body>
 </html>

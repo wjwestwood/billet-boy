@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Billet Billy | Shop Quote</title>
+  <title>Billet Boy | Shop Quote</title>
   <link rel="icon" type="image/png" href="billet-b.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,11 +71,11 @@
     button { cursor: pointer; }
     .topbar {
       min-height: 64px;
-      padding: 12px max(20px, calc((100vw - 1180px) / 2));
-      display: flex;
-      justify-content: space-between;
+      padding: 12px max(20px, calc((100% - 1140px) / 2));
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(310px, .8fr);
       align-items: center;
-      gap: 16px;
+      gap: 18px;
       background: var(--header);
       border-bottom: 1px solid #1f2937;
     }
@@ -94,16 +94,21 @@
       text-transform: uppercase;
     }
     .sheet-status {
-      flex: 0 1 390px;
+      width: 100%;
+      min-width: 0;
       margin: 0;
-      padding: 9px 12px;
+      padding: 9px 18px 9px 12px;
       border: 1px solid rgba(245, 158, 11, .32);
       border-radius: 9px;
       background: rgba(245, 158, 11, .08);
       color: #fcd34d;
-      font-size: .74rem;
+      display: grid;
+      gap: 4px;
     }
-    .draft-status { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+    .sheet-status-message { margin: 0; font-size: .74rem; text-align: right; }
+    .sheet-status.is-error { border-color: rgba(239, 68, 68, .55); background: rgba(239, 68, 68, .08); color: #fca5a5; }
+    .sheet-status.is-success { border-color: rgba(16, 185, 129, .5); background: rgba(16, 185, 129, .08); color: #6ee7b7; }
+    .draft-status { color: var(--muted); font-size: .68rem; text-align: right; white-space: nowrap; }
     .draft-status::before {
       content: "";
       display: inline-block;
@@ -422,8 +427,8 @@
     .footer-note { margin-top: 15px; color: var(--muted); font-size: .68rem; }
     .hidden-file { display: none; }
     @media (max-width: 800px) {
-      .topbar { flex-wrap: wrap; }
-      .sheet-status { flex: 1 1 300px; }
+      .topbar { display: flex; flex-wrap: wrap; }
+      .sheet-status { flex: 1 1 100%; min-width: 0; width: 100%; }
       main { padding-top: 24px; }
       .layout { grid-template-columns: 1fr; }
       .form-column { grid-row: 2; }
@@ -432,8 +437,6 @@
     }
     @media (max-width: 520px) {
       .topbar { gap: 8px; padding-right: 14px; padding-left: 14px; }
-      .sheet-status { order: 3; flex-basis: 100%; }
-      .draft-status { margin-left: auto; }
       main { padding: 19px 12px 40px; }
       .card { padding: 16px; }
       .grid.three { grid-template-columns: 1fr; }
@@ -445,7 +448,6 @@
       .brand { gap: 6px; }
       .brand-logo { width: 86px; height: 34px; }
       .brand-tag { display: none; }
-      .draft-status { font-size: .68rem; }
       .stock-catalog-dialog-content { padding: 14px; }
       .stock-catalog-dialog .stock-table-wrap { max-height: calc(100vh - 120px); }
     }
@@ -495,7 +497,7 @@
   </div>
   <div id="appPasswordGate" class="app-password-gate" role="dialog" aria-modal="true" aria-labelledby="appPasswordTitle" hidden>
     <form id="appPasswordForm" class="app-password-card">
-      <h1 id="appPasswordTitle">Billet Billy</h1>
+      <h1 id="appPasswordTitle">Billet Boy</h1>
       <p>Enter the shop app password to load settings and estimates.</p>
       <label for="appPasswordInput">App password</label>
       <input id="appPasswordInput" type="password" autocomplete="current-password" required>
@@ -509,13 +511,15 @@
   <header class="topbar">
     <div class="brand">
       <img class="brand-logo" src="pinner-logo.png" alt="Pinner Machine Shop">
-      <div class="brand-name">Billet Billy</div>
+      <div class="brand-name">Billet Boy</div>
       <span class="brand-tag">Shop quote</span>
     </div>
-    <p id="sheetConnectionStatus" class="sheet-status" role="status" aria-live="polite">
-      Enter the app password to load Google Sheet settings.
-    </p>
-    <div class="draft-status">Draft saved in this browser</div>
+    <div id="sheetStatusBubble" class="sheet-status">
+      <p id="sheetConnectionStatus" class="sheet-status-message" role="status" aria-live="polite">
+        Enter the app password to load Google Sheet settings.
+      </p>
+      <div class="draft-status">Draft saved in this browser</div>
+    </div>
   </header>
 
   <main>
@@ -1834,14 +1838,15 @@
       quote.stockId = "";
       renderSettings();
       document.getElementById("saveEstimate").disabled = savedEstimateNumber === quote.estimateNumber;
-      setSheetStatus("Settings loaded from Google Sheets.");
+      setSheetStatus("Settings loaded from Google Sheets", false, true);
     }
 
-    function setSheetStatus(message, isError = false) {
+    function setSheetStatus(message, isError = false, isSuccess = false) {
       const status = document.getElementById("sheetConnectionStatus");
+      const bubble = document.getElementById("sheetStatusBubble");
       status.textContent = message;
-      status.style.borderColor = isError ? "rgba(239, 68, 68, .55)" : "";
-      status.style.color = isError ? "#fca5a5" : "";
+      bubble.classList.toggle("is-error", isError);
+      bubble.classList.toggle("is-success", !isError && isSuccess);
     }
 
     document.getElementById("appPasswordForm").addEventListener("submit", async event => {
@@ -2008,7 +2013,7 @@
       try {
         await appendEstimateToSheet();
         savedEstimateNumber = ensureEstimateNumber();
-        setSheetStatus(`Estimate ${savedEstimateNumber} saved to the Estimates tab.`);
+        setSheetStatus(`Estimate ${savedEstimateNumber} saved to the Estimates tab.`, false, true);
       } catch (error) {
         console.error("Could not save estimate to Google Sheets.", error);
         setSheetStatus(`Could not save estimate: ${error.message}`, true);
@@ -2032,7 +2037,7 @@
         renderPrintDocument(savedEstimate);
         const printImage = document.getElementById("printPartImage");
         if (!printImage.hidden) await printImage.decode();
-        setSheetStatus(`Estimate ${savedEstimate.estimateNumber} retrieved. Use the print dialog to save or open the PDF.`);
+        setSheetStatus(`Estimate ${savedEstimate.estimateNumber} retrieved. Use the print dialog to save or open the PDF.`, false, true);
         window.print();
       } catch (error) {
         console.error("Could not retrieve estimate from Google Sheets.", error);

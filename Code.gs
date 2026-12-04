@@ -20,12 +20,12 @@ const ESTIMATE_HEADERS = [
 function doGet(event) {
   if (event && event.parameter && event.parameter.bridge === "1") {
     const bridge = HtmlService.createTemplateFromFile("Bridge");
-    bridge.allowedParentOrigin = getAllowedOrigin_();
+    bridge.allowedParentOrigins = getAllowedOrigins_();
     return bridge.evaluate()
-      .setTitle("Billet Billy Sheets bridge")
+      .setTitle("Billet Boy Sheets bridge")
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }
-  return HtmlService.createHtmlOutput("This Apps Script project provides the Billet Billy Sheets connection.");
+  return HtmlService.createHtmlOutput("This Apps Script project provides the Billet Boy Sheets connection.");
 }
 
 function authenticateApp(password) {
@@ -204,15 +204,17 @@ function createEstimateImage_(estimateNumber, dataUrl) {
 }
 
 function getEstimateImageFolder_() {
+  const folderName = "Billet Boy Estimate Images";
   const properties = PropertiesService.getScriptProperties();
   const folderId = properties.getProperty(ESTIMATE_IMAGE_FOLDER_PROPERTY);
   if (folderId) {
     const folder = DriveApp.getFolderById(folderId);
     if (folder.isTrashed()) throw new Error("The app's estimate image folder is in the Drive trash.");
+    if (folder.getName() !== folderName) folder.setName(folderName);
     return folder;
   }
 
-  const folder = DriveApp.createFolder("Billet Billy Estimate Images");
+  const folder = DriveApp.createFolder(folderName);
   properties.setProperty(ESTIMATE_IMAGE_FOLDER_PROPERTY, folder.getId());
   return folder;
 }
@@ -223,12 +225,19 @@ function getSpreadsheet_() {
   return SpreadsheetApp.openById(spreadsheetId);
 }
 
-function getAllowedOrigin_() {
-  const origin = PropertiesService.getScriptProperties().getProperty(ALLOWED_ORIGIN_PROPERTY);
-  if (!origin || !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) {
-    throw new Error("Set ALLOWED_ORIGIN to the HTTPS origin of the GitHub Pages app.");
+function getAllowedOrigins_() {
+  const configuredOrigins = PropertiesService.getScriptProperties().getProperty(ALLOWED_ORIGIN_PROPERTY);
+  const origins = configuredOrigins ? configuredOrigins.split(",").map(origin => origin.trim()) : [];
+  const isValidOrigin = origin =>
+    /^https:\/\/[a-z0-9.-]+$/i.test(origin) ||
+    origin === "http://127.0.0.1:3000";
+  if (!origins.length || origins.some(origin => !origin || !isValidOrigin(origin)) ||
+      new Set(origins).size !== origins.length) {
+    throw new Error(
+      "Set ALLOWED_ORIGIN to comma-separated HTTPS app origins and, only for local preview, http://127.0.0.1:3000."
+    );
   }
-  return origin;
+  return origins;
 }
 
 function getSheetValues_(spreadsheet, tabName, columnCount) {
