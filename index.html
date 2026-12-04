@@ -51,6 +51,20 @@
     .app-password-card input { width: 100%; margin-bottom: 10px; }
     .app-password-error { min-height: 1.3em; margin: 0 0 10px !important; color: #fca5a5 !important; }
     .app-password-card .button { width: 100%; }
+    .app-password-card .button:disabled { cursor: wait; opacity: .8; }
+    .app-password-spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      margin-right: 8px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      vertical-align: -2px;
+      animation: app-password-spin .7s linear infinite;
+    }
+    .app-password-spinner[hidden] { display: none; }
+    @keyframes app-password-spin { to { transform: rotate(360deg); } }
     .apps-script-bridge { position: absolute; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
@@ -456,7 +470,10 @@
       <label for="appPasswordInput">App password</label>
       <input id="appPasswordInput" type="password" autocomplete="current-password" required>
       <p id="appPasswordError" class="app-password-error" role="alert"></p>
-      <button id="appPasswordSubmit" class="button primary" type="submit">Unlock</button>
+      <button id="appPasswordSubmit" class="button primary" type="submit" aria-busy="false">
+        <span id="appPasswordSpinner" class="app-password-spinner" aria-hidden="true" hidden></span>
+        <span id="appPasswordSubmitLabel">Unlock</span>
+      </button>
     </form>
   </div>
   <header class="topbar">
@@ -1635,11 +1652,17 @@
       }
       if (!appsScriptBridgeReady) {
         await new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => reject(new Error("Apps Script connection did not become ready.")), 15000);
-          appsScriptBridgeWaiters.push(() => {
+          let waiter;
+          const timeout = setTimeout(() => {
+            const index = appsScriptBridgeWaiters.indexOf(waiter);
+            if (index >= 0) appsScriptBridgeWaiters.splice(index, 1);
+            reject(new Error("Apps Script bridge did not respond. Update and redeploy Bridge.html, then reload this page."));
+          }, 15000);
+          waiter = () => {
             clearTimeout(timeout);
             resolve();
-          });
+          };
+          appsScriptBridgeWaiters.push(waiter);
         });
       }
 
@@ -1784,6 +1807,9 @@
       const button = document.getElementById("appPasswordSubmit");
       const input = document.getElementById("appPasswordInput");
       button.disabled = true;
+      button.setAttribute("aria-busy", "true");
+      document.getElementById("appPasswordSubmitLabel").textContent = "Connecting…";
+      document.getElementById("appPasswordSpinner").hidden = false;
       document.getElementById("appPasswordError").textContent = "";
       try {
         const response = await callAppsScript("authenticateApp", input.value);
@@ -1794,6 +1820,9 @@
         document.getElementById("appPasswordError").textContent = error.message;
       } finally {
         button.disabled = false;
+        button.setAttribute("aria-busy", "false");
+        document.getElementById("appPasswordSubmitLabel").textContent = "Unlock";
+        document.getElementById("appPasswordSpinner").hidden = true;
       }
     });
 
