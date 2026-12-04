@@ -1,8 +1,36 @@
 # Billet Billy
 
-## Google Sheets setup
+## Google Sheets and Apps Script setup
 
-The app reads settings from the Google Sheet and appends saved estimates to it. Quote drafts remain in the current browser. Settings are read-only in the app; edit them in the Sheet and use **Connect / refresh Google Sheet** to reload.
+The interface stays on GitHub Pages. A Google Apps Script web app runs as the Sheet owner and handles settings reads, estimate saves, and estimate retrieval. The Sheet remains private; visitors do not receive direct Sheets access. The app password is entered in the page and checked by Apps Script. Never put the password in this repository or in `index.html`.
+
+### Configure the Apps Script project
+
+1. Open the private spreadsheet and choose **Extensions → Apps Script**.
+2. Replace the editor's `Code.gs` with this repository's `Code.gs`.
+3. Add an HTML file named `Bridge` and paste in this repository's `Bridge.html`.
+4. In **Project Settings → Script properties**, add:
+
+   | Property | Value |
+   | --- | --- |
+   | `SPREADSHEET_ID` | The ID between `/d/` and `/edit` in the Sheet URL |
+   | `APP_PASSWORD` | Any non-empty password you choose; a stronger, less guessable password is safer |
+   | `ALLOWED_ORIGIN` | `https://wjwestwood.github.io` (origin only, no path or trailing slash) |
+
+   Keep the password only in Script Properties and share it directly with intended users. Apps Script project editors can access the Sheet and the password, so grant editor access carefully.
+5. Choose **Deploy → New deployment → Web app**. Set **Execute as** to you (the Sheet owner). Approve the requested Sheets access as the owner. To avoid Google sign-in, choose **Anyone** if your Workspace permits it. The app password will gate the Sheet operations. If your organization disallows public deployments, choose the organization-only option; users may then also need to sign in to Google.
+6. Copy the deployed web app URL ending in `/exec` and set it as `APPS_SCRIPT_WEB_APP_URL` in `index.html`. Commit and push the updated page to GitHub Pages.
+
+The Apps Script URL is publicly reachable when deployed as **Anyone**, but all Sheet operations require the app password. Use a strong, unique password and do not add it to the code or GitHub. The browser keeps only a short-lived session token in tab session storage; Apps Script sessions expire after six hours. The bridge accepts messages only from `ALLOWED_ORIGIN`.
+
+After setup, enter the app password once per browser tab session. Use **Refresh Google Sheet** to reload changed settings.
+
+### Updating the app
+
+- For changes to `index.html`, push the update to GitHub Pages.
+- For changes to `Code.gs` or `Bridge.html`, copy the changed file into the matching Apps Script project file, save, then use **Deploy → Manage deployments → Edit → New version → Deploy**. Updating the existing deployment keeps its `/exec` URL.
+- If you create a new deployment instead, update `APPS_SCRIPT_WEB_APP_URL` in `index.html` to the new URL and push that page change too.
+- Keep `APP_PASSWORD`, `SPREADSHEET_ID`, and `ALLOWED_ORIGIN` in Script Properties; never copy the password into the source files.
 
 ### Sheet tabs and headers
 
@@ -57,12 +85,4 @@ The app appends one row per estimate. `quoteData` contains the quote fields as J
 
 Enter an `estimateNumber` beside **Save estimate to Sheet** and choose **Retrieve** to print or save that estimate as a PDF. Retrieved PDFs use the saved row's totals, so later setting changes do not alter historical prices. Since the Sheet does not store pasted images or alternate-quantity totals, retrieved PDFs omit those.
 
-### Google Cloud configuration
-
-1. In Google Cloud, enable the **Google Sheets API**.
-2. Create an OAuth client ID for a **Web application**. Add the deployed app origin to its authorized JavaScript origins. This app's consent screen is configured for **Internal** access, so only users in the Google Workspace organization can sign in.
-3. Keep the workbook restricted; do **not** set it to “Anyone with the link.” Share it with the Google accounts that should use the app. Give those accounts Editor access if they need to save estimates.
-4. `GOOGLE_OAUTH_CLIENT_ID` near the top of the script in `index.html` is set to the client ID for `https://wjwestwood.github.io`. The client ID is browser-visible and is not a secret; update it if the OAuth client changes.
-5. Serve the app from HTTPS (or localhost during development), then connect to the Sheet with Google sign-in.
-
-The app uses Google sign-in to read settings and append estimates, keeping the workbook private. Each user must approve the Sheets access request; users who save estimates need Editor permission. Google’s Sheets OAuth scope is broad and can grant access to spreadsheets available to the signed-in account, not only this workbook. Review the consent prompt and use an account appropriate for that access. The app keeps the access token in memory only. Estimate rows may contain customer and part information, so limit workbook access appropriately.
+Keep the spreadsheet restricted; it does not need to be shared with app users. The Apps Script owner must have permission to read and write it. Estimate rows can contain customer and part details, so restrict access to the workbook and the Apps Script project.

@@ -34,6 +34,25 @@
       color: var(--text);
       font: 400 14px/1.5 "Plus Jakarta Sans", sans-serif;
     }
+    .app-locked > .topbar, .app-locked > main { visibility: hidden; }
+    .app-password-gate {
+      position: fixed;
+      z-index: 1000;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, .96);
+    }
+    .app-password-gate[hidden] { display: none; }
+    .app-password-card { width: min(420px, 100%); padding: 24px; border: 1px solid var(--card-border); border-radius: var(--radius); background: var(--card); }
+    .app-password-card h1 { margin: 0 0 6px; font-size: 1.25rem; }
+    .app-password-card p { margin: 0 0 16px; color: #cbd5e1; font-size: .82rem; }
+    .app-password-card label { display: block; margin-bottom: 6px; font-size: .75rem; font-weight: 700; }
+    .app-password-card input { width: 100%; margin-bottom: 10px; }
+    .app-password-error { min-height: 1.3em; margin: 0 0 10px !important; color: #fca5a5 !important; }
+    .app-password-card .button { width: 100%; }
+    .apps-script-bridge { position: absolute; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
     .topbar {
@@ -425,10 +444,22 @@
       .print-quantity-options .selected-quantity td { border-top: 2px solid #111; border-bottom: 2px solid #111; background: #fff3cd; font-weight: 700; }
       .print-unit-price { margin-top: 5px; text-align: right; font-weight: 600; }
       .print-disclaimer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #999; color: #444; font-size: 7.5pt; }
+      .app-password-gate { display: none !important; }
     }
   </style>
 </head>
-<body>
+<body class="app-locked">
+  <iframe id="appsScriptBridge" class="apps-script-bridge" title="Private Google Sheets connection" aria-hidden="true"></iframe>
+  <div id="appPasswordGate" class="app-password-gate" role="dialog" aria-modal="true" aria-labelledby="appPasswordTitle">
+    <form id="appPasswordForm" class="app-password-card">
+      <h1 id="appPasswordTitle">Billet Billy</h1>
+      <p>Enter the shop app password to load settings and estimates.</p>
+      <label for="appPasswordInput">App password</label>
+      <input id="appPasswordInput" type="password" autocomplete="current-password" required>
+      <p id="appPasswordError" class="app-password-error" role="alert"></p>
+      <button id="appPasswordSubmit" class="button primary" type="submit">Unlock</button>
+    </form>
+  </div>
   <header class="topbar">
     <div class="brand">
       <img class="brand-logo" src="pinner-logo.png" alt="Pinner Machine Shop">
@@ -436,7 +467,7 @@
       <span class="brand-tag">Shop quote</span>
     </div>
     <p id="sheetConnectionStatus" class="sheet-status" role="status" aria-live="polite">
-      Connect to the Google Sheet before preparing or saving an estimate. Cached or example settings are shown until then.
+      Enter the app password to load Google Sheet settings.
     </p>
     <div class="draft-status">Draft saved in this browser</div>
   </header>
@@ -621,7 +652,7 @@
               <div class="settings-content">
                 <p class="settings-note">Settings are read from the Google Sheet. Edit Stock and Parameters there, then refresh here.</p>
                 <div class="settings-actions">
-                  <button id="connectSheet" class="button" type="button">Connect / refresh Google Sheet</button>
+                  <button id="connectSheet" class="button" type="button">Refresh Google Sheet</button>
                   <button id="exportCatalog" class="button" type="button">Export catalog CSV</button>
                 </div>
                 <div class="settings-group-title">Stock catalog</div>
@@ -763,14 +794,12 @@
     </section>
   </main>
 
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script>
     const CONFIG_KEY = "billetBillyConfigV1";
     const QUOTE_KEY = "billetBillyQuoteV1";
     const ESTIMATE_COUNTER_KEY = "billetBillyEstimateCounterV1";
-    const GOOGLE_SHEETS_ID = "1U7dEdraYcEKlzVlae49yVVhXPZAwikL1au_Dy539_IY";
-    const GOOGLE_OAUTH_CLIENT_ID = "429802235303-mormj6ok8g8t1ps58vfpod3mrm9kb228.apps.googleusercontent.com";
-    const GOOGLE_SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+    const APPS_SCRIPT_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxavOJU8zf4S-0IecUtBU7YDtI-7kXzoTaipTBk1nhSS_Yrkrb5BXBsP-38WiCr5QCA/exec";
+    const APP_SESSION_STORAGE_KEY = "billetBillyAppSessionV1";
     const STOCK_SHEET_TAB = "Stock";
     const PARAMETERS_SHEET_TAB = "Parameters";
     const ESTIMATES_SHEET_TAB = "Estimates";
@@ -823,9 +852,16 @@
     let quote = loadQuote();
     let saveTimer;
     let settingsLoadedFromSheet = false;
-    let googleAccessToken = "";
-    let googleAccessTokenExpiresAt = 0;
+    let appSessionToken = "";
     let savedEstimateNumber = "";
+    let appsScriptBridgeReady = false;
+    let appsScriptBridgeOrigin = "";
+    let nextAppsScriptRequestId = 0;
+    const appsScriptBridgeWaiters = [];
+    const appsScriptPendingRequests = new Map();
+    const APPS_SCRIPT_METHODS = new Set([
+      "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow"
+    ]);
 
     function generateEstimateNumber() {
       const date = new Date();
@@ -1520,23 +1556,6 @@
         .filter(row => Object.values(row).some(value => value !== ""));
     }
 
-    async function readSheetRange(range, accessToken) {
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${GOOGLE_SHEETS_ID}/values/${encodeURIComponent(range)}`;
-      const headers = { Authorization: `Bearer ${accessToken}` };
-      const response = await fetch(url, { headers });
-      let payload;
-      try {
-        payload = await response.json();
-      } catch (error) {
-        throw new Error(`Google Sheets returned an unreadable response (${response.status}).`);
-      }
-      if (!response.ok) {
-        const message = payload.error && payload.error.message;
-        throw new Error(message || `Google Sheets request failed (${response.status}).`);
-      }
-      return Array.isArray(payload.values) ? payload.values : [];
-    }
-
     function parseNumber(value, label, { min = 0, exclusiveMin = false } = {}) {
       const number = Number(value);
       if (!value || !Number.isFinite(number) || (exclusiveMin ? number <= min : number < min)) {
@@ -1545,11 +1564,127 @@
       return number;
     }
 
-    async function loadSheetConfig(accessToken) {
-      const [stockValues, parameterValues] = await Promise.all([
-        readSheetRange(`${STOCK_SHEET_TAB}!A:G`, accessToken),
-        readSheetRange(`${PARAMETERS_SHEET_TAB}!A:B`, accessToken)
-      ]);
+    function isAppsScriptOrigin(origin) {
+      try {
+        const url = new URL(origin);
+        return url.protocol === "https:" &&
+          (url.hostname === "script.google.com" || url.hostname.endsWith(".googleusercontent.com"));
+      } catch (error) {
+        return false;
+      }
+    }
+
+    window.addEventListener("message", event => {
+      const frame = document.getElementById("appsScriptBridge");
+      if (event.source !== frame.contentWindow || !isAppsScriptOrigin(event.origin)) return;
+      const message = event.data;
+      if (!message || typeof message !== "object") return;
+      if (message.type === "billet-billy-bridge-ready") {
+        appsScriptBridgeReady = true;
+        appsScriptBridgeOrigin = event.origin;
+        appsScriptBridgeWaiters.splice(0).forEach(resolve => resolve());
+        return;
+      }
+      if (message.type !== "billet-billy-rpc-result" || typeof message.id !== "string") return;
+      const pending = appsScriptPendingRequests.get(message.id);
+      if (!pending) return;
+      clearTimeout(pending.timeout);
+      appsScriptPendingRequests.delete(message.id);
+      if (message.ok) {
+        pending.resolve(message.result);
+        return;
+      }
+      const error = new Error(message.error || "Apps Script request failed.");
+      if (/app session expired/i.test(error.message)) expireAppSession();
+      pending.reject(error);
+    });
+
+    function startAppsScriptBridge() {
+      if (!APPS_SCRIPT_WEB_APP_URL || APPS_SCRIPT_WEB_APP_URL.startsWith("REPLACE_WITH_")) return;
+      try {
+        const url = new URL(APPS_SCRIPT_WEB_APP_URL);
+        if (url.protocol !== "https:" || url.hostname !== "script.google.com") {
+          throw new Error("Use the HTTPS Apps Script web app URL from its deployment.");
+        }
+        url.searchParams.set("bridge", "1");
+        document.getElementById("appsScriptBridge").src = url.href;
+      } catch (error) {
+        setSheetStatus(`Apps Script URL is invalid: ${error.message}`, true);
+      }
+    }
+
+    async function callAppsScript(methodName, ...args) {
+      if (!APPS_SCRIPT_METHODS.has(methodName)) {
+        throw new Error(`Apps Script method '${methodName}' is not allowed.`);
+      }
+      if (!APPS_SCRIPT_WEB_APP_URL || APPS_SCRIPT_WEB_APP_URL.startsWith("REPLACE_WITH_")) {
+        throw new Error("Set APPS_SCRIPT_WEB_APP_URL in index.html to the deployed Apps Script web app URL.");
+      }
+      if (!appsScriptBridgeReady) {
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error("Apps Script connection did not become ready.")), 15000);
+          appsScriptBridgeWaiters.push(() => {
+            clearTimeout(timeout);
+            resolve();
+          });
+        });
+      }
+
+      const frame = document.getElementById("appsScriptBridge");
+      const id = `request-${Date.now()}-${++nextAppsScriptRequestId}`;
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          appsScriptPendingRequests.delete(id);
+          reject(new Error("Apps Script request timed out. Try again."));
+        }, 30000);
+        appsScriptPendingRequests.set(id, { resolve, reject, timeout });
+        frame.contentWindow.postMessage({ type: "billet-billy-rpc", id, method: methodName, args }, appsScriptBridgeOrigin);
+      });
+    }
+
+    function showAppPasswordGate(message = "") {
+      document.body.classList.add("app-locked");
+      document.getElementById("appPasswordGate").hidden = false;
+      document.getElementById("appPasswordError").textContent = message;
+    }
+
+    function expireAppSession() {
+      appSessionToken = "";
+      sessionStorage.removeItem(APP_SESSION_STORAGE_KEY);
+      showAppPasswordGate("Your session expired. Enter the app password again.");
+    }
+
+    async function openAppWithSession(token) {
+      appSessionToken = token;
+      sessionStorage.setItem(APP_SESSION_STORAGE_KEY, token);
+      document.getElementById("appPasswordGate").hidden = true;
+      document.body.classList.remove("app-locked");
+      try {
+        await refreshSheetConfig();
+      } catch (error) {
+        console.error("Could not load settings from Google Sheets.", error);
+        setSheetStatus(`Could not load Google Sheet settings: ${error.message}`, true);
+      }
+    }
+
+    async function restoreAppSession() {
+      const token = sessionStorage.getItem(APP_SESSION_STORAGE_KEY);
+      if (!token) {
+        showAppPasswordGate();
+        return;
+      }
+      try {
+        const valid = await callAppsScript("validateAppSession", token);
+        if (!valid) throw new Error("App session expired.");
+      } catch (error) {
+        expireAppSession();
+        return;
+      }
+      await openAppWithSession(token);
+    }
+
+    async function loadSheetConfig() {
+      const { stockValues, parameterValues } = await callAppsScript("getSheetSettings", appSessionToken);
       const stockRows = parseSheetRows(
         stockValues, ["id", "material", "length", "diameter", "unit", "price", "inStock"], STOCK_SHEET_TAB
       );
@@ -1610,33 +1745,14 @@
       return { stock, rates, materialRemovalRates };
     }
 
-    function requestGoogleAccessToken() {
-      if (!GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID === "REPLACE_WITH_GOOGLE_OAUTH_CLIENT_ID") {
-        return Promise.reject(new Error("Set GOOGLE_OAUTH_CLIENT_ID in index.html before connecting."));
-      }
-      const oauth = window.google && window.google.accounts && window.google.accounts.oauth2;
-      if (!oauth) return Promise.reject(new Error("Google sign-in is still loading. Try again in a moment."));
-      return new Promise((resolve, reject) => {
-        const tokenClient = oauth.initTokenClient({
-          client_id: GOOGLE_OAUTH_CLIENT_ID,
-          scope: GOOGLE_SHEETS_SCOPE,
-          callback: response => {
-            if (response.error) {
-              reject(new Error(response.error_description || response.error));
-              return;
-            }
-            if (!response.access_token) {
-              reject(new Error("Google did not return an access token."));
-              return;
-            }
-            googleAccessToken = response.access_token;
-            googleAccessTokenExpiresAt = Date.now() + Number(response.expires_in || 3600) * 1000;
-            resolve(googleAccessToken);
-          },
-          error_callback: error => reject(new Error(error.message || "Google sign-in was cancelled."))
-        });
-        tokenClient.requestAccessToken({ prompt: "" });
-      });
+    async function refreshSheetConfig() {
+      const loadedConfig = await loadSheetConfig();
+      config = loadedConfig;
+      settingsLoadedFromSheet = true;
+      quote.stockId = "";
+      renderSettings();
+      document.getElementById("saveEstimate").disabled = savedEstimateNumber === quote.estimateNumber;
+      setSheetStatus("Settings loaded from Google Sheets.");
     }
 
     function setSheetStatus(message, isError = false) {
@@ -1646,46 +1762,45 @@
       status.style.color = isError ? "#fca5a5" : "";
     }
 
-    document.getElementById("connectSheet").addEventListener("click", async event => {
-      const button = event.currentTarget;
+    document.getElementById("appPasswordForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("appPasswordSubmit");
+      const input = document.getElementById("appPasswordInput");
       button.disabled = true;
-      setSheetStatus("Connecting to Google Sheets…");
+      document.getElementById("appPasswordError").textContent = "";
       try {
-        const accessToken = await requestGoogleAccessToken();
-        const loadedConfig = await loadSheetConfig(accessToken);
-        config = loadedConfig;
-        settingsLoadedFromSheet = true;
-        quote.stockId = "";
-        renderSettings();
-        document.getElementById("saveEstimate").disabled = savedEstimateNumber === quote.estimateNumber;
-        setSheetStatus("Settings loaded. Verify the example prices and rates in the Sheet before quoting customers.");
+        const response = await callAppsScript("authenticateApp", input.value);
+        if (!response || !response.token) throw new Error("Apps Script did not return a session.");
+        input.value = "";
+        await openAppWithSession(response.token);
       } catch (error) {
-        console.error("Could not load settings from Google Sheets.", error);
-        setSheetStatus(`Could not connect to Google Sheets: ${error.message}`, true);
+        document.getElementById("appPasswordError").textContent = error.message;
       } finally {
         button.disabled = false;
       }
     });
 
-    async function appendEstimateToSheet(accessToken) {
-      const estimateRange = `${ESTIMATES_SHEET_TAB}!A:X`;
-      const currentHeaders = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A1:X1`, accessToken);
-      const headers = (currentHeaders[0] || []).map(value => String(value).trim());
-      if (JSON.stringify(headers) !== JSON.stringify(ESTIMATE_HEADERS)) {
-        throw new Error(`Set the Estimates header row to exactly: ${ESTIMATE_HEADERS.join(", ")}.`);
+    document.getElementById("connectSheet").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      setSheetStatus("Refreshing Google Sheet settings…");
+      try {
+        await refreshSheetConfig();
+      } catch (error) {
+        console.error("Could not load settings from Google Sheets.", error);
+        setSheetStatus(`Could not refresh Google Sheet settings: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
       }
+    });
 
+    async function appendEstimateToSheet() {
       const estimateNumber = ensureEstimateNumber();
-      const existingEstimates = await readSheetRange(`${ESTIMATES_SHEET_TAB}!B2:B`, accessToken);
-      if (existingEstimates.some(row => String(row[0] || "").trim() === estimateNumber)) {
-        throw new Error(`${estimateNumber} is already in Estimates. Start a new quote before saving.`);
-      }
-
       const stock = config.stock.find(item => item.id === quote.stockId);
       const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
       const ready = Boolean(stock && numberOrZero(quote.length) > 0 && numberOrZero(quote.diameter) > 0);
       if (!settingsLoadedFromSheet || !ready) {
-        throw new Error("Connect to the Sheet and enter dimensions that match a stock blank first.");
+        throw new Error("Load Sheet settings and enter dimensions that match a stock blank first.");
       }
       const totals = estimateQuoteTotals(quantity, stock);
       const savedQuote = { ...quote };
@@ -1697,45 +1812,11 @@
         totals.rushCost, customToolingSplit().customer, totals.pitaCost, totals.setupCost,
         totals.total, quote.notes, JSON.stringify(savedQuote)
       ];
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${GOOGLE_SHEETS_ID}/values/${encodeURIComponent(estimateRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ values: [row] })
-      });
-      let payload;
-      try {
-        payload = await response.json();
-      } catch (error) {
-        throw new Error(`Google Sheets returned an unreadable response (${response.status}).`);
-      }
-      if (!response.ok) {
-        const message = payload.error && payload.error.message;
-        throw new Error(message || `Could not append estimate (${response.status}).`);
-      }
+      await callAppsScript("appendEstimate", appSessionToken, row);
     }
 
-    async function retrieveEstimateFromSheet(accessToken, estimateNumber) {
-      const currentHeaders = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A1:X1`, accessToken);
-      const headers = (currentHeaders[0] || []).map(value => String(value).trim());
-      if (JSON.stringify(headers) !== JSON.stringify(ESTIMATE_HEADERS)) {
-        throw new Error(`Set the Estimates header row to exactly: ${ESTIMATE_HEADERS.join(", ")}.`);
-      }
-
-      const estimateNumbers = await readSheetRange(`${ESTIMATES_SHEET_TAB}!B2:B`, accessToken);
-      const matches = estimateNumbers.reduce((rows, row, index) => {
-        if (String(row[0] || "").trim().toUpperCase() === estimateNumber.toUpperCase()) {
-          rows.push(index + 2);
-        }
-        return rows;
-      }, []);
-      if (!matches.length) throw new Error(`Estimate ${estimateNumber} was not found in the Estimates tab.`);
-      if (matches.length > 1) throw new Error(`Estimate ${estimateNumber} appears more than once in the Estimates tab.`);
-
-      const [row] = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A${matches[0]}:X${matches[0]}`, accessToken);
+    async function retrieveEstimateFromSheet(estimateNumber) {
+      const row = await callAppsScript("getEstimateRow", appSessionToken, estimateNumber);
       if (!row || row.length < ESTIMATE_HEADERS.length) {
         throw new Error(`Estimate ${estimateNumber} has an incomplete row in the Estimates tab.`);
       }
@@ -1791,7 +1872,7 @@
     document.getElementById("saveEstimate").addEventListener("click", async event => {
       const button = event.currentTarget;
       if (!settingsLoadedFromSheet) {
-        setSheetStatus("Connect to the Google Sheet before saving an estimate.", true);
+        setSheetStatus("Load Google Sheet settings before saving an estimate.", true);
         return;
       }
       if (savedEstimateNumber === quote.estimateNumber) {
@@ -1801,10 +1882,7 @@
       button.disabled = true;
       setSheetStatus("Saving estimate to Google Sheets…");
       try {
-        const accessToken = googleAccessToken && googleAccessTokenExpiresAt > Date.now() + 30000
-          ? googleAccessToken
-          : await requestGoogleAccessToken();
-        await appendEstimateToSheet(accessToken);
+        await appendEstimateToSheet();
         savedEstimateNumber = ensureEstimateNumber();
         setSheetStatus(`Estimate ${savedEstimateNumber} saved to the Estimates tab.`);
       } catch (error) {
@@ -1826,10 +1904,7 @@
       button.disabled = true;
       setSheetStatus(`Retrieving estimate ${estimateNumber}…`);
       try {
-        const accessToken = googleAccessToken && googleAccessTokenExpiresAt > Date.now() + 30000
-          ? googleAccessToken
-          : await requestGoogleAccessToken();
-        const savedEstimate = await retrieveEstimateFromSheet(accessToken, estimateNumber);
+        const savedEstimate = await retrieveEstimateFromSheet(estimateNumber);
         renderPrintDocument(savedEstimate);
         setSheetStatus(`Estimate ${savedEstimate.estimateNumber} retrieved. Use the print dialog to save or open the PDF.`);
         window.print();
@@ -1920,7 +1995,7 @@
 
     document.getElementById("exportPdf").addEventListener("click", async () => {
       if (!settingsLoadedFromSheet) {
-        setSheetStatus("Connect to the Google Sheet before exporting an estimate.", true);
+        setSheetStatus("Load Google Sheet settings before exporting an estimate.", true);
         return;
       }
       renderPrintDocument();
@@ -1971,6 +2046,8 @@
     applyQuoteToForm();
     ensureEstimateNumber();
     renderPartImage();
+    startAppsScriptBridge();
+    restoreAppSession();
   </script>
 </body>
 </html>

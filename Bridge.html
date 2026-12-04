@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="utf-8">
+  </head>
+  <body>
+    <script>
+      const allowedParentOrigin = <?!= JSON.stringify(allowedParentOrigin) ?>;
+      const allowedMethods = new Set([
+        "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow"
+      ]);
+
+      function sendResult(origin, id, ok, value) {
+        const response = {
+          type: "billet-billy-rpc-result",
+          id,
+          ok
+        };
+        if (ok) response.result = value;
+        else response.error = value;
+        window.parent.postMessage(response, origin);
+      }
+
+      window.addEventListener("message", event => {
+        if (event.source !== window.parent || event.origin !== allowedParentOrigin) return;
+        const request = event.data;
+        if (!request || request.type !== "billet-billy-rpc" ||
+            typeof request.id !== "string" || !allowedMethods.has(request.method) ||
+            !Array.isArray(request.args)) return;
+
+        const runner = google.script.run
+          .withSuccessHandler(result => sendResult(event.origin, request.id, true, result))
+          .withFailureHandler(error => sendResult(
+            event.origin, request.id, false,
+            error && error.message ? error.message : "Apps Script request failed."
+          ));
+        const method = runner[request.method];
+        if (typeof method !== "function") {
+          sendResult(event.origin, request.id, false, `Apps Script method '${request.method}' is unavailable.`);
+          return;
+        }
+        method.apply(runner, request.args);
+      });
+
+      window.parent.postMessage({ type: "billet-billy-bridge-ready" }, allowedParentOrigin);
+    </script>
+  </body>
+</html>
