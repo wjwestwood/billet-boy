@@ -60,7 +60,17 @@
       letter-spacing: .08em;
       text-transform: uppercase;
     }
-    .draft-status { color: var(--muted); font-size: .78rem; }
+    .sheet-status {
+      flex: 0 1 390px;
+      margin: 0;
+      padding: 9px 12px;
+      border: 1px solid rgba(245, 158, 11, .32);
+      border-radius: 9px;
+      background: rgba(245, 158, 11, .08);
+      color: #fcd34d;
+      font-size: .74rem;
+    }
+    .draft-status { color: var(--muted); font-size: .78rem; white-space: nowrap; }
     .draft-status::before {
       content: "";
       display: inline-block;
@@ -71,19 +81,9 @@
       background: var(--success);
     }
     main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 56px; }
-    .demo-note {
-      max-width: 390px;
-      padding: 9px 12px;
-      border: 1px solid rgba(245, 158, 11, .32);
-      border-radius: 9px;
-      background: rgba(245, 158, 11, .08);
-      color: #fcd34d;
-      font-size: .74rem;
-    }
     .layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(310px, .8fr); gap: 18px; align-items: start; }
     .form-column { display: grid; gap: 14px; }
     .quote-column { display: grid; align-content: start; align-self: stretch; gap: 14px; min-width: 0; }
-    .quote-column .demo-note { max-width: none; }
     .card {
       padding: 20px;
       border: 1px solid var(--card-border);
@@ -309,6 +309,9 @@
     .unit-price { margin-top: 4px; color: var(--muted); font-size: .74rem; }
     .quote-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 14px; }
     .quote-actions .button { min-height: 36px; padding: 6px 9px; }
+    .retrieve-estimate { display: flex; min-width: 0; gap: 6px; }
+    .retrieve-estimate input { min-width: 0; width: 100%; padding: 6px 8px; font-size: .7rem; }
+    .retrieve-estimate .button { flex: 0 0 auto; }
     .print-document { display: none; }
     .button {
       min-height: 39px;
@@ -365,15 +368,18 @@
     .footer-note { margin-top: 15px; color: var(--muted); font-size: .68rem; }
     .hidden-file { display: none; }
     @media (max-width: 800px) {
+      .topbar { flex-wrap: wrap; }
+      .sheet-status { flex: 1 1 300px; }
       main { padding-top: 24px; }
       .layout { grid-template-columns: 1fr; }
       .form-column { grid-row: 2; }
       .quote-column { grid-row: 1; }
       .quote-card { position: static; }
-      .demo-note { max-width: none; }
     }
     @media (max-width: 520px) {
       .topbar { gap: 8px; padding-right: 14px; padding-left: 14px; }
+      .sheet-status { order: 3; flex-basis: 100%; }
+      .draft-status { margin-left: auto; }
       main { padding: 19px 12px 40px; }
       .card { padding: 16px; }
       .grid.three { grid-template-columns: 1fr; }
@@ -429,13 +435,13 @@
       <div class="brand-name">Billet Billy</div>
       <span class="brand-tag">Shop quote</span>
     </div>
+    <p id="sheetConnectionStatus" class="sheet-status" role="status" aria-live="polite">
+      Connect to the Google Sheet before preparing or saving an estimate. Cached or example settings are shown until then.
+    </p>
     <div class="draft-status">Draft saved in this browser</div>
   </header>
 
   <main>
-    <p id="sheetConnectionStatus" class="demo-note" role="status" aria-live="polite">
-      Connect to the Google Sheet before preparing or saving an estimate. Cached or example settings are shown until then.
-    </p>
     <div class="layout">
       <div class="form-column">
         <section class="card" aria-labelledby="part-heading">
@@ -605,6 +611,10 @@
               <button id="newQuote" class="button" type="button">New quote</button>
               <button id="exportPdf" class="button export-pdf primary" type="button">Export PDF</button>
               <button id="saveEstimate" class="button" type="button" disabled>Save estimate to Sheet</button>
+              <form id="retrieveEstimateForm" class="retrieve-estimate">
+                <input id="retrieveEstimateNumber" type="text" aria-label="Estimate number to retrieve" placeholder="Estimate #" autocomplete="off">
+                <button id="retrieveEstimate" class="button" type="submit">Retrieve</button>
+              </form>
             </div>
             <details class="settings">
               <summary>Stock &amp; rates</summary>
@@ -1708,6 +1718,76 @@
       }
     }
 
+    async function retrieveEstimateFromSheet(accessToken, estimateNumber) {
+      const currentHeaders = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A1:X1`, accessToken);
+      const headers = (currentHeaders[0] || []).map(value => String(value).trim());
+      if (JSON.stringify(headers) !== JSON.stringify(ESTIMATE_HEADERS)) {
+        throw new Error(`Set the Estimates header row to exactly: ${ESTIMATE_HEADERS.join(", ")}.`);
+      }
+
+      const estimateNumbers = await readSheetRange(`${ESTIMATES_SHEET_TAB}!B2:B`, accessToken);
+      const matches = estimateNumbers.reduce((rows, row, index) => {
+        if (String(row[0] || "").trim().toUpperCase() === estimateNumber.toUpperCase()) {
+          rows.push(index + 2);
+        }
+        return rows;
+      }, []);
+      if (!matches.length) throw new Error(`Estimate ${estimateNumber} was not found in the Estimates tab.`);
+      if (matches.length > 1) throw new Error(`Estimate ${estimateNumber} appears more than once in the Estimates tab.`);
+
+      const [row] = await readSheetRange(`${ESTIMATES_SHEET_TAB}!A${matches[0]}:X${matches[0]}`, accessToken);
+      if (!row || row.length < ESTIMATE_HEADERS.length) {
+        throw new Error(`Estimate ${estimateNumber} has an incomplete row in the Estimates tab.`);
+      }
+
+      let savedQuote;
+      try {
+        savedQuote = JSON.parse(String(row[23]));
+      } catch (error) {
+        throw new Error(`Estimate ${estimateNumber} has invalid quoteData JSON.`);
+      }
+      if (!savedQuote || typeof savedQuote !== "object" || Array.isArray(savedQuote)) {
+        throw new Error(`Estimate ${estimateNumber} has invalid quoteData.`);
+      }
+
+      const savedEstimateNumber = String(row[1] || "").trim();
+      const quantity = parseNumber(String(row[4] ?? ""), `Estimate ${savedEstimateNumber} quantity`, { min: 0, exclusiveMin: true });
+      if (!Number.isInteger(quantity)) throw new Error(`Estimate ${savedEstimateNumber} quantity must be a whole number.`);
+      const unit = String(row[8] || "").trim().toLowerCase();
+      if (!["in", "mm"].includes(unit)) throw new Error(`Estimate ${savedEstimateNumber} has an invalid unit.`);
+      const createdAt = new Date(String(row[0] || ""));
+      if (!Number.isFinite(createdAt.getTime())) throw new Error(`Estimate ${savedEstimateNumber} has an invalid creation date.`);
+
+      const costs = [15, 16, 17, 18, 19, 20, 21].map((column, index) =>
+        parseNumber(String(row[column] ?? ""), `Estimate ${savedEstimateNumber} ${[
+          "material cost", "labor cost", "rush cost", "custom tooling cost",
+          "PITA cost", "setup cost", "total cost"
+        ][index]}`)
+      );
+      const quoteSnapshot = {
+        ...savedQuote,
+        estimateNumber: savedEstimateNumber,
+        customer: String(row[2] || ""),
+        partName: String(row[3] || ""),
+        quantity,
+        material: String(row[5] || ""),
+        length: parseNumber(String(row[6] ?? ""), `Estimate ${savedEstimateNumber} length`, { min: 0, exclusiveMin: true }),
+        diameter: parseNumber(String(row[7] ?? ""), `Estimate ${savedEstimateNumber} diameter`, { min: 0, exclusiveMin: true }),
+        unit,
+        notes: String(row[22] || ""),
+        partImage: ""
+      };
+      return {
+        createdAt,
+        estimateNumber: savedEstimateNumber,
+        quote: quoteSnapshot,
+        costs: {
+          material: costs[0], labor: costs[1], rush: costs[2],
+          customTooling: costs[3], pita: costs[4], setup: costs[5], total: costs[6]
+        }
+      };
+    }
+
     document.getElementById("saveEstimate").addEventListener("click", async event => {
       const button = event.currentTarget;
       if (!settingsLoadedFromSheet) {
@@ -1735,53 +1815,85 @@
       }
     });
 
-    function renderPrintDocument() {
-      const stock = config.stock.find(item => item.id === quote.stockId);
-      const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
-      const pitaFactor = Math.min(PITA_MAX, Math.max(0, numberOrZero(quote.pitaFactor)));
+    document.getElementById("retrieveEstimateForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("retrieveEstimate");
+      const estimateNumber = document.getElementById("retrieveEstimateNumber").value.trim();
+      if (!estimateNumber) {
+        setSheetStatus("Enter an estimate number to retrieve.", true);
+        return;
+      }
+      button.disabled = true;
+      setSheetStatus(`Retrieving estimate ${estimateNumber}…`);
+      try {
+        const accessToken = googleAccessToken && googleAccessTokenExpiresAt > Date.now() + 30000
+          ? googleAccessToken
+          : await requestGoogleAccessToken();
+        const savedEstimate = await retrieveEstimateFromSheet(accessToken, estimateNumber);
+        renderPrintDocument(savedEstimate);
+        setSheetStatus(`Estimate ${savedEstimate.estimateNumber} retrieved. Use the print dialog to save or open the PDF.`);
+        window.print();
+      } catch (error) {
+        console.error("Could not retrieve estimate from Google Sheets.", error);
+        setSheetStatus(`Could not retrieve estimate: ${error.message}`, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    function renderPrintDocument(savedEstimate = null) {
+      const printQuote = savedEstimate ? savedEstimate.quote : quote;
+      const stock = savedEstimate ? null : config.stock.find(item => item.id === quote.stockId);
+      const quantity = Math.max(1, Math.floor(numberOrZero(printQuote.quantity) || 1));
+      const pitaFactor = Math.min(PITA_MAX, Math.max(0, numberOrZero(printQuote.pitaFactor)));
       const quoteReady = Boolean(stock && ["length", "diameter"]
         .every(id => numberOrZero(document.getElementById(id).value) > 0));
-      const laborEstimate = estimateLabor(quantity);
-      const laborCost = quoteReady ? laborEstimate.cost : 0;
-      const laborPita = laborCost * pitaFactor * PITA_RATE_PER_LEVEL;
-      const tooling = customToolingSplit();
+      const laborEstimate = savedEstimate ? null : estimateLabor(quantity);
+      const laborCost = savedEstimate ? savedEstimate.costs.labor : quoteReady ? laborEstimate.cost : 0;
+      const laborPita = savedEstimate ? savedEstimate.costs.pita : laborCost * pitaFactor * PITA_RATE_PER_LEVEL;
+      const tooling = savedEstimate
+        ? { percent: numberOrZero(printQuote.customToolingPercent), customer: savedEstimate.costs.customTooling }
+        : customToolingSplit();
+      const total = savedEstimate ? savedEstimate.costs.total : 0;
       const features = [];
-      if (quote.holesEnabled) features.push(`${numberOrZero(quote.holesCount)} drilled holes`);
-      if (quote.threadsEnabled) features.push(`${numberOrZero(quote.threadsCount)} threaded holes`);
-      if (quote.hexEnabled) features.push(`${numberOrZero(quote.hexCount)} hex sockets`);
-      if (quote.externalThreadsEnabled) features.push(`${numberOrZero(quote.externalThreadsCount)} external threads`);
-      if (quote.secondOpsEnabled) features.push(`${numberOrZero(quote.secondOpsMinutes)} min second operations`);
+      if (printQuote.holesEnabled) features.push(`${numberOrZero(printQuote.holesCount)} drilled holes`);
+      if (printQuote.threadsEnabled) features.push(`${numberOrZero(printQuote.threadsCount)} threaded holes`);
+      if (printQuote.hexEnabled) features.push(`${numberOrZero(printQuote.hexCount)} hex sockets`);
+      if (printQuote.externalThreadsEnabled) features.push(`${numberOrZero(printQuote.externalThreadsCount)} external threads`);
+      if (printQuote.secondOpsEnabled) features.push(`${numberOrZero(printQuote.secondOpsMinutes)} min second operations`);
       const printValues = {
-        printDate: new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" })
-          .format(new Date()).replace(/ /g, "-"),
-        printEstimateNumber: ensureEstimateNumber(),
-        printCustomer: quote.customer || "—",
-        printPartName: quote.partName || "Unnamed part",
+        printDate: new Intl.DateTimeFormat("en-GB", {
+          day: "2-digit", month: "short", year: "numeric", timeZone: savedEstimate ? "UTC" : undefined
+        })
+          .format(savedEstimate ? savedEstimate.createdAt : new Date()).replace(/ /g, "-"),
+        printEstimateNumber: savedEstimate ? savedEstimate.estimateNumber : ensureEstimateNumber(),
+        printCustomer: printQuote.customer || "—",
+        printPartName: printQuote.partName || "Unnamed part",
         printQuantity: `${quantity} ${quantity === 1 ? "pc" : "pcs"}`,
-        printDimensions: `${quote.length || "?"} x ${quote.diameter || "?"}Ø ${quote.unit}`,
-        printMaterial: quote.material || "Not selected",
-        printRush: quote.rushEnabled ? "Yes" : "No",
+        printDimensions: `${printQuote.length || "?"} x ${printQuote.diameter || "?"}Ø ${printQuote.unit}`,
+        printMaterial: printQuote.material || "Not selected",
+        printRush: printQuote.rushEnabled ? "Yes" : "No",
         printRushLabel: "Rush surcharge",
         printFeatures: features.join(", ") || "None specified",
-        printNotes: quote.notes || "None",
-        printMaterialCost: document.getElementById("materialCost").textContent,
+        printNotes: printQuote.notes || "None",
+        printMaterialCost: savedEstimate ? money(savedEstimate.costs.material) : document.getElementById("materialCost").textContent,
         printLaborLabel: "Machining labour",
         printLaborCost: money(laborCost + laborPita),
-        printSetupLabel: `Setup (${numberOrZero(quote.setupHours)} hr)`,
-        printSetupCost: money(numberOrZero(quote.setupHours) * numberOrZero(config.rates.hourlyRate)),
-        printRushCost: document.getElementById("rushCost").textContent,
+        printSetupLabel: `Setup (${numberOrZero(printQuote.setupHours)} hr)`,
+        printSetupCost: savedEstimate ? money(savedEstimate.costs.setup) : money(numberOrZero(printQuote.setupHours) * numberOrZero(config.rates.hourlyRate)),
+        printRushCost: savedEstimate ? money(savedEstimate.costs.rush) : document.getElementById("rushCost").textContent,
         printCustomToolingLabel: `Custom tooling (${tooling.percent}%)`,
         printCustomToolingCost: money(tooling.customer),
-        printTotal: document.getElementById("totalCost").textContent,
-        printUnitPrice: document.getElementById("unitPrice").textContent
+        printTotal: savedEstimate ? money(total) : document.getElementById("totalCost").textContent,
+        printUnitPrice: savedEstimate ? `Estimated ${money(total / quantity)} per part` : document.getElementById("unitPrice").textContent
       };
       Object.entries(printValues).forEach(([id, value]) => {
         document.getElementById(id).textContent = value;
       });
-      document.getElementById("printCustomToolingRow").hidden = !quote.customToolingEnabled;
+      document.getElementById("printCustomToolingRow").hidden = !printQuote.customToolingEnabled;
       const quantityOptionsSection = document.getElementById("printQuantityOptionsSection");
       const quantityOptionsRows = document.getElementById("printQuantityOptionsRows");
-      quantityOptionsSection.hidden = !quote.showMultipleQuantities || !quoteReady;
+      quantityOptionsSection.hidden = Boolean(savedEstimate) || !printQuote.showMultipleQuantities || !quoteReady;
       quantityOptionsRows.replaceChildren();
       if (!quantityOptionsSection.hidden) {
         const quantities = [...new Set([...ESTIMATE_QUANTITIES, quantity])].sort((a, b) => a - b);
@@ -1800,9 +1912,9 @@
         quantityOptionsRows.append(rows);
       }
       const printImage = document.getElementById("printPartImage");
-      printImage.hidden = !quote.partImage;
-      document.getElementById("printOverview").classList.toggle("has-image", Boolean(quote.partImage));
-      if (quote.partImage) printImage.src = quote.partImage;
+      printImage.hidden = !printQuote.partImage;
+      document.getElementById("printOverview").classList.toggle("has-image", Boolean(printQuote.partImage));
+      if (printQuote.partImage) printImage.src = printQuote.partImage;
       else printImage.removeAttribute("src");
     }
 

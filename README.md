@@ -55,6 +55,8 @@ createdAt, estimateNumber, customer, partName, quantity, material, length, diame
 
 The app appends one row per estimate. `quoteData` contains the quote fields as JSON; pasted part images are not stored in the Sheet.
 
+Enter an `estimateNumber` beside **Save estimate to Sheet** and choose **Retrieve** to print or save that estimate as a PDF. Retrieved PDFs use the saved row's totals, so later setting changes do not alter historical prices. Since the Sheet does not store pasted images or alternate-quantity totals, retrieved PDFs omit those.
+
 ### Google Cloud configuration
 
 1. In Google Cloud, enable the **Google Sheets API**.
