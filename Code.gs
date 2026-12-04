@@ -46,6 +46,10 @@ function validateAppSession(token) {
   return Boolean(token && CacheService.getScriptCache().get(APP_SESSION_CACHE_PREFIX + token) === "valid");
 }
 
+function authorizeDriveAccess() {
+  getEstimateImageFolder_();
+}
+
 function getSheetSettings(token) {
   requireAppSession_(token);
   const spreadsheet = getSpreadsheet_();
