@@ -326,6 +326,14 @@
     details.settings { margin-top: 16px; }
     details.settings summary { color: var(--muted); cursor: pointer; font-size: .74rem; font-weight: 700; }
     .settings-content { margin-top: 14px; }
+    .settings-content input:disabled,
+    .settings-content select:disabled,
+    .settings-content textarea:disabled {
+      border-color: #64748b;
+      background: #475569;
+      color: #cbd5e1;
+      cursor: not-allowed;
+    }
     .settings-note { margin: 0 0 12px; color: var(--muted); font-size: .7rem; }
     .settings-group-title { margin: 16px 0 8px; color: #cbd5e1; font-size: .72rem; font-weight: 800; }
     .settings-group-heading { display: flex; align-items: center; gap: 6px; margin: 16px 0 8px; }
