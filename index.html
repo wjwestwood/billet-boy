@@ -639,6 +639,13 @@
                   <div class="field"><label for="hourlyRate"><span>Shop rate</span><span class="field-unit">$ / hour</span></label><input id="hourlyRate" type="number" min="0" step="any"></div>
                   <div class="field">
                     <div class="field-label-with-info">
+                      <label for="materialMarkup"><span>Material Markup</span><span class="field-unit">%</span></label>
+                      <button class="info-button" type="button" aria-label="Material markup help" aria-describedby="materialMarkupHelp" aria-expanded="false">i<span id="materialMarkupHelp" class="info-tooltip" role="tooltip">Percentage added to the prorated raw stock cost. For example, 10% markup turns $100 of raw material into $110. It does not apply to labor or setup.</span></button>
+                    </div>
+                    <input id="materialMarkup" type="number" min="0" step="any" aria-describedby="materialMarkupHelp">
+                  </div>
+                  <div class="field">
+                    <div class="field-label-with-info">
                       <label for="firstArticlePenaltyPercent"><span>First-Article Penalty</span><span class="field-unit">%</span></label>
                       <button class="info-button" type="button" aria-label="First-article penalty help" aria-describedby="firstArticlePenaltyHelp" aria-expanded="false">i<span id="firstArticlePenaltyHelp" class="info-tooltip" role="tooltip">Extra cycle time added to Part #1 for proving out feeds, speeds, and offsets before hitting full speed.<br><br><strong>Examples:</strong><span class="tooltip-example">&bull; <strong>150%:</strong> A 20 min part takes <strong>50 min</strong> for piece #1, then tapers down.</span><span class="tooltip-example">&bull; <strong>100%:</strong> Part #1 takes twice the base cycle time (a 20 min part takes 40 min).</span><span class="tooltip-example">&bull; <strong>0%:</strong> No prove-out slowdown; Part #1 runs at base cycle time.</span></span></button>
                     </div>
@@ -780,7 +787,7 @@
         { id: "ss-1", material: "304 Stainless", length: 6, diameter: 1, unit: "in", price: 34 }
       ],
       rates: {
-        hourlyRate: 140, rushPercent: 20, holeSecondsPerMm: 3, threadSecondsPerMm: 8,
+        hourlyRate: 140, rushPercent: 20, materialMarkup: 10, holeSecondsPerMm: 3, threadSecondsPerMm: 8,
         externalThreadSecondsPerMm: 8, hexSecondsPerMm: 6, firstArticlePenaltyPercent: 150,
         learningDecayRate: 1.1, maxBatchSpeedupPercent: 20, batchSpeedupHalfLifeQty: 15
       },
@@ -1087,7 +1094,10 @@
 
     function stockMaterialCostPerPart(stock) {
       const stockLength = convert(numberOrZero(stock.length), stock.unit || "in", quote.unit);
-      return stockLength > 0 ? numberOrZero(stock.price) * requiredStockLength() / stockLength : 0;
+      const rawMaterialCost = stockLength > 0
+        ? numberOrZero(stock.price) * requiredStockLength() / stockLength
+        : 0;
+      return rawMaterialCost * (1 + numberOrZero(config.rates.materialMarkup) / 100);
     }
 
     function customToolingSplit() {

@@ -19,7 +19,7 @@ Use unique IDs, positive length and diameter, units `in` or `mm`, non-negative p
 **Parameters**
 
 ```text
-key, value, notes
+key, value, units, notes
 ```
 
 Add one row for each of these keys:
@@ -27,6 +27,7 @@ Add one row for each of these keys:
 ```text
 hourlyRate
 rushPercent
+materialMarkup
 holeSecondsPerMm
 threadSecondsPerMm
 externalThreadSecondsPerMm
@@ -39,6 +40,10 @@ materialRemovalRate:<exact material name>
 ```
 
 Add one `materialRemovalRate:<exact material name>` row for every material in Stock. Values must be numeric; material removal rates and `batchSpeedupHalfLifeQty` must be greater than zero.
+
+The `units` and `notes` columns document the settings for people editing the Sheet; the app reads only `key` and `value`.
+
+`materialMarkup` is a percentage added to prorated raw Stock cost before it is included in an estimate; for example, 10 adds $10 to $100 of raw material. It does not affect labor or setup.
 
 The Stock and Parameters tabs are seeded with the app's existing example values. Each example row is marked `PLACEHOLDER`; replace and verify the prices, availability, and rates before using the app for customer quotes. The `notes` columns are informational and ignored by the app.
 
