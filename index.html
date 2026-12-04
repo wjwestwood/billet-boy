@@ -876,7 +876,8 @@
     const appsScriptBridgeWaiters = [];
     const appsScriptPendingRequests = new Map();
     const APPS_SCRIPT_METHODS = new Set([
-      "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow"
+      "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow",
+      "getEstimateImage"
     ]);
 
     function generateEstimateNumber() {
@@ -1851,6 +1852,14 @@
       const totals = estimateQuoteTotals(quantity, stock);
       const savedQuote = { ...quote };
       delete savedQuote.partImage;
+      savedQuote.quantityOptions = quote.showMultipleQuantities
+        ? [...new Set([...ESTIMATE_QUANTITIES, quantity])]
+          .sort((a, b) => a - b)
+          .map(optionQuantity => ({
+            quantity: optionQuantity,
+            total: estimateQuoteTotals(optionQuantity, stock).total
+          }))
+        : [];
       const row = [
         new Date().toISOString(), estimateNumber, quote.customer, quote.partName, quantity,
         quote.material, quote.length, quote.diameter, quote.unit, stock.id, stock.material,
@@ -1858,7 +1867,7 @@
         totals.rushCost, customToolingSplit().customer, totals.pitaCost, totals.setupCost,
         totals.total, quote.notes, JSON.stringify(savedQuote)
       ];
-      await callAppsScript("appendEstimate", appSessionToken, row);
+      await callAppsScript("appendEstimate", appSessionToken, row, quote.partImage || "");
     }
 
     async function retrieveEstimateFromSheet(estimateNumber) {
@@ -1891,8 +1900,36 @@
           "PITA cost", "setup cost", "total cost"
         ][index]}`)
       );
+      if (savedQuote.quantityOptions !== undefined && !Array.isArray(savedQuote.quantityOptions)) {
+        throw new Error(`Estimate ${savedEstimateNumber} has invalid quantity options.`);
+      }
+      const quantityOptions = (savedQuote.quantityOptions || []).map((option, index) => {
+        if (!option || typeof option !== "object" || Array.isArray(option)) {
+          throw new Error(`Estimate ${savedEstimateNumber} has invalid quantity option ${index + 1}.`);
+        }
+        const optionQuantity = parseNumber(
+          String(option.quantity ?? ""), `Estimate ${savedEstimateNumber} quantity option`
+        );
+        if (!Number.isInteger(optionQuantity) || optionQuantity <= 0) {
+          throw new Error(`Estimate ${savedEstimateNumber} has a quantity option that is not a positive whole number.`);
+        }
+        const optionTotal = parseNumber(
+          String(option.total ?? ""), `Estimate ${savedEstimateNumber} quantity option total`
+        );
+        return { quantity: optionQuantity, total: optionTotal };
+      });
+      if (new Set(quantityOptions.map(option => option.quantity)).size !== quantityOptions.length) {
+        throw new Error(`Estimate ${savedEstimateNumber} has duplicate quantity options.`);
+      }
+      const partImage = savedQuote.partImageFileId
+        ? await callAppsScript("getEstimateImage", appSessionToken, savedEstimateNumber)
+        : "";
+      if (partImage && !/^data:image\/(png|jpeg|webp|gif);base64,/.test(partImage)) {
+        throw new Error(`Estimate ${savedEstimateNumber} has an invalid screenshot response.`);
+      }
       const quoteSnapshot = {
         ...savedQuote,
+        quantityOptions,
         estimateNumber: savedEstimateNumber,
         customer: String(row[2] || ""),
         partName: String(row[3] || ""),
@@ -1902,7 +1939,7 @@
         diameter: parseNumber(String(row[7] ?? ""), `Estimate ${savedEstimateNumber} diameter`, { min: 0, exclusiveMin: true }),
         unit,
         notes: String(row[22] || ""),
-        partImage: ""
+        partImage
       };
       return {
         createdAt,
@@ -1952,6 +1989,8 @@
       try {
         const savedEstimate = await retrieveEstimateFromSheet(estimateNumber);
         renderPrintDocument(savedEstimate);
+        const printImage = document.getElementById("printPartImage");
+        if (!printImage.hidden) await printImage.decode();
         setSheetStatus(`Estimate ${savedEstimate.estimateNumber} retrieved. Use the print dialog to save or open the PDF.`);
         window.print();
       } catch (error) {
@@ -2014,16 +2053,27 @@
       document.getElementById("printCustomToolingRow").hidden = !printQuote.customToolingEnabled;
       const quantityOptionsSection = document.getElementById("printQuantityOptionsSection");
       const quantityOptionsRows = document.getElementById("printQuantityOptionsRows");
-      quantityOptionsSection.hidden = Boolean(savedEstimate) || !printQuote.showMultipleQuantities || !quoteReady;
+      const savedQuantityOptions = savedEstimate && Array.isArray(printQuote.quantityOptions)
+        ? printQuote.quantityOptions
+        : [];
+      quantityOptionsSection.hidden = savedEstimate
+        ? !printQuote.showMultipleQuantities || !savedQuantityOptions.length
+        : !printQuote.showMultipleQuantities || !quoteReady;
       quantityOptionsRows.replaceChildren();
       if (!quantityOptionsSection.hidden) {
-        const quantities = [...new Set([...ESTIMATE_QUANTITIES, quantity])].sort((a, b) => a - b);
+        const options = savedEstimate
+          ? savedQuantityOptions
+          : [...new Set([...ESTIMATE_QUANTITIES, quantity])]
+            .sort((a, b) => a - b)
+            .map(optionQuantity => ({
+              quantity: optionQuantity,
+              total: estimateQuoteTotals(optionQuantity, stock).total
+            }));
         const rows = document.createDocumentFragment();
-        quantities.forEach(optionQuantity => {
-          const totals = estimateQuoteTotals(optionQuantity, stock);
+        options.forEach(option => {
           const row = document.createElement("tr");
-          if (optionQuantity === quantity) row.classList.add("selected-quantity");
-          [optionQuantity, money(totals.total / optionQuantity), money(totals.total)].forEach(value => {
+          if (option.quantity === quantity) row.classList.add("selected-quantity");
+          [option.quantity, money(option.total / option.quantity), money(option.total)].forEach(value => {
             const cell = document.createElement("td");
             cell.textContent = value;
             row.append(cell);

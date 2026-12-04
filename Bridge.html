@@ -8,7 +8,8 @@
     <script>
       const allowedParentOrigin = <?!= JSON.stringify(allowedParentOrigin) ?>;
       const allowedMethods = new Set([
-        "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow"
+        "authenticateApp", "validateAppSession", "getSheetSettings", "appendEstimate", "getEstimateRow",
+        "getEstimateImage"
       ]);
 
       function sendResult(origin, id, ok, value) {

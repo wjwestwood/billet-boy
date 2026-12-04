@@ -18,12 +18,12 @@ The interface stays on GitHub Pages. A Google Apps Script web app runs as the Sh
    | `ALLOWED_ORIGIN` | `https://wjwestwood.github.io` (origin only, no path or trailing slash) |
 
    Keep the password only in Script Properties and share it directly with intended users. Apps Script project editors can access the Sheet and the password, so grant editor access carefully.
-5. Choose **Deploy → New deployment → Web app**. Set **Execute as** to you (the Sheet owner). Approve the requested Sheets access as the owner. To avoid Google sign-in, choose **Anyone** if your Workspace permits it. The app password will gate the Sheet operations. If your organization disallows public deployments, choose the organization-only option; users may then also need to sign in to Google.
+5. Choose **Deploy → New deployment → Web app**. Set **Execute as** to you (the Sheet owner). Approve the requested Sheets and Drive access as the owner. The app creates a private `Billet Billy Estimate Images` folder in the owner's Drive when the first estimate with a screenshot is saved. Images are not shared publicly; Apps Script accesses Drive using the owner's authorization. To avoid Google sign-in, choose **Anyone** if your Workspace permits it. The app password will gate the Sheet and image operations. If your organization disallows public deployments, choose the organization-only option; users may then also need to sign in to Google.
 6. Copy the deployed web app URL ending in `/exec` and set it as `APPS_SCRIPT_WEB_APP_URL` in `index.html`. Commit and push the updated page to GitHub Pages.
 
 The Apps Script URL is publicly reachable when deployed as **Anyone**, but all Sheet operations require the app password. Use a strong, unique password and do not add it to the code or GitHub. The browser keeps only a short-lived session token in tab session storage; Apps Script sessions expire after six hours. The bridge accepts messages only from `ALLOWED_ORIGIN`.
 
-After setup, enter the app password once per browser tab session. Use **Refresh Google Sheet** to reload changed settings.
+After setup, enter the app password once per browser tab session. Use **Refresh Google Sheet** to reload changed settings. New estimate saves also snapshot the alternate-quantity prices in `quoteData`; when a screenshot is attached, it is saved in Drive and its file ID is stored there. Retrieval uses these saved values rather than recalculating prices with current settings. Estimates saved before this update do not contain recoverable screenshots or historical alternate-quantity prices.
 
 ### Updating the app
 
