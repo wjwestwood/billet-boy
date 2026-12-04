@@ -375,6 +375,8 @@
     .settings-group-heading { display: flex; align-items: center; gap: 6px; margin: 16px 0 8px; }
     .settings-group-heading .settings-group-title { margin: 0; }
     .stock-table-wrap { overflow-x: auto; }
+    .refresh-sheet-button { display: inline-flex; align-items: center; gap: 7px; }
+    .refresh-sheet-button svg { width: 14px; height: 14px; flex: none; }
     .stock-table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: separate; border-spacing: 0 5px; }
     .stock-table .stock-material-column { width: 38%; }
     .stock-table .stock-length-column { width: 12%; }
@@ -675,23 +677,16 @@
               <div class="settings-content">
                 <p class="settings-note">Settings are read from the Google Sheet. Edit Stock and Parameters there, then refresh here.</p>
                 <div class="settings-actions">
-                  <button id="connectSheet" class="button" type="button">Refresh Google Sheet</button>
+                  <button id="connectSheet" class="button refresh-sheet-button" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 7v5h-5"></path>
+                      <path d="M4 17v-5h5"></path>
+                      <path d="M5.64 5.64a9 9 0 0 1 14.13 2.25L20 12"></path>
+                      <path d="M4 12l.23 4.11a9 9 0 0 0 14.13 2.25"></path>
+                    </svg>
+                    Refresh Google Sheet
+                  </button>
                   <button id="exportCatalog" class="button" type="button">Export catalog CSV</button>
-                </div>
-                <div class="settings-group-title">Stock catalog</div>
-                <div class="stock-table-wrap">
-                  <table class="stock-table">
-                    <colgroup>
-                      <col class="stock-material-column">
-                      <col class="stock-length-column">
-                      <col class="stock-dimension-column">
-                      <col class="stock-unit-column">
-                      <col class="stock-price-column">
-                      <col class="stock-availability-column">
-                    </colgroup>
-                    <thead><tr><th>Material / stock</th><th>Length</th><th>Ø</th><th>Unit</th><th>Price</th><th>In stock</th></tr></thead>
-                    <tbody id="stockRows"></tbody>
-                  </table>
                 </div>
                 <div class="settings-group-heading">
                   <div class="settings-group-title">Material removal rates</div>
@@ -767,6 +762,21 @@
                 </div>
                 <p class="footer-note">Drilled-hole, thread, external-thread, and hex-socket rates are in seconds/mm and multiplied by finished part length in millimeters; second-operation time is entered in minutes per part and charged at the shop rate.</p>
                 <p class="footer-note">Material is prorated by stock length used (finished part length plus length allowance) × quantity. Custom tooling is charged at the customer-paid share; PITA applies to labor only, and Rush to material, labor, and setup. Scrap/reuse, finishing, tax, and other special tooling are not included.</p>
+                <div class="settings-group-title">Stock catalog</div>
+                <div class="stock-table-wrap">
+                  <table class="stock-table">
+                    <colgroup>
+                      <col class="stock-material-column">
+                      <col class="stock-length-column">
+                      <col class="stock-dimension-column">
+                      <col class="stock-unit-column">
+                      <col class="stock-price-column">
+                      <col class="stock-availability-column">
+                    </colgroup>
+                    <thead><tr><th>Material / stock</th><th>Length</th><th>Ø</th><th>Unit</th><th>Price</th><th>In stock</th></tr></thead>
+                    <tbody id="stockRows"></tbody>
+                  </table>
+                </div>
               </div>
             </details>
           </div>
