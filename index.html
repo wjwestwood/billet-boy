@@ -377,6 +377,25 @@
     .stock-table-wrap { overflow-x: auto; }
     .refresh-sheet-button { display: inline-flex; align-items: center; gap: 7px; }
     .refresh-sheet-button svg { width: 14px; height: 14px; flex: none; }
+    .stock-catalog-dialog {
+      width: min(1120px, calc(100vw - 32px));
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 32px);
+      padding: 0;
+      overflow: hidden;
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      background: var(--card);
+      color: var(--text);
+    }
+    .stock-catalog-dialog::backdrop { background: rgba(2, 6, 23, .78); }
+    .stock-catalog-dialog-content { padding: 20px; }
+    .stock-catalog-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .stock-catalog-dialog-header h2 { margin: 0; font-size: 1rem; }
+    .stock-catalog-dialog .stock-table-wrap { max-height: calc(100vh - 140px); overflow: auto; }
+    .stock-catalog-dialog .stock-table { min-width: 760px; }
+    .stock-catalog-dialog .stock-table th { position: sticky; top: 0; z-index: 1; background: var(--card); font-size: .72rem; }
+    .stock-catalog-dialog .stock-table td { padding: 5px 8px; }
     .stock-table { width: 100%; min-width: 640px; table-layout: fixed; border-collapse: separate; border-spacing: 0 5px; }
     .stock-table .stock-material-column { width: 38%; }
     .stock-table .stock-length-column { width: 12%; }
@@ -427,6 +446,8 @@
       .brand-logo { width: 86px; height: 34px; }
       .brand-tag { display: none; }
       .draft-status { font-size: .68rem; }
+      .stock-catalog-dialog-content { padding: 14px; }
+      .stock-catalog-dialog .stock-table-wrap { max-height: calc(100vh - 120px); }
     }
     @media print {
       @page { margin: 14mm; }
@@ -686,7 +707,7 @@
                     </svg>
                     Refresh Google Sheet
                   </button>
-                  <button id="exportCatalog" class="button" type="button">Export catalog CSV</button>
+                  <button id="openStockCatalog" class="button" type="button">View stock catalog</button>
                 </div>
                 <div class="settings-group-heading">
                   <div class="settings-group-title">Material removal rates</div>
@@ -762,7 +783,14 @@
                 </div>
                 <p class="footer-note">Drilled-hole, thread, external-thread, and hex-socket rates are in seconds/mm and multiplied by finished part length in millimeters; second-operation time is entered in minutes per part and charged at the shop rate.</p>
                 <p class="footer-note">Material is prorated by stock length used (finished part length plus length allowance) × quantity. Custom tooling is charged at the customer-paid share; PITA applies to labor only, and Rush to material, labor, and setup. Scrap/reuse, finishing, tax, and other special tooling are not included.</p>
-                <div class="settings-group-title">Stock catalog</div>
+              </div>
+            </details>
+            <dialog id="stockCatalogDialog" class="stock-catalog-dialog" aria-labelledby="stockCatalogTitle">
+              <div class="stock-catalog-dialog-content">
+                <div class="stock-catalog-dialog-header">
+                  <h2 id="stockCatalogTitle">Stock catalog</h2>
+                  <button id="closeStockCatalog" class="button" type="button">Close</button>
+                </div>
                 <div class="stock-table-wrap">
                   <table class="stock-table">
                     <colgroup>
@@ -778,7 +806,7 @@
                   </table>
                 </div>
               </div>
-            </details>
+            </dialog>
           </div>
         </aside>
       </div>
@@ -1555,21 +1583,15 @@
       });
     });
 
-    function csvCell(value) {
-      const text = String(value == null ? "" : value);
-      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-    }
-
-    document.getElementById("exportCatalog").addEventListener("click", () => {
-      const header = ["id", "material", "length", "diameter", "unit", "price", "inStock"];
-      const lines = [header.join(","), ...config.stock.map(stock => header.map(key => csvCell(stock[key])).join(","))];
-      const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "billet-billy-stock.csv";
-      link.click();
-      URL.revokeObjectURL(url);
+    const stockCatalogDialog = document.getElementById("stockCatalogDialog");
+    document.getElementById("openStockCatalog").addEventListener("click", () => {
+      stockCatalogDialog.showModal();
+    });
+    document.getElementById("closeStockCatalog").addEventListener("click", () => {
+      stockCatalogDialog.close();
+    });
+    stockCatalogDialog.addEventListener("click", event => {
+      if (event.target === stockCatalogDialog) stockCatalogDialog.close();
     });
 
     function parseSheetRows(values, requiredHeaders, tabName) {
