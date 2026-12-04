@@ -19,11 +19,11 @@
         };
         if (ok) response.result = value;
         else response.error = value;
-        window.parent.postMessage(response, origin);
+        window.top.postMessage(response, origin);
       }
 
       window.addEventListener("message", event => {
-        if (event.source !== window.parent || event.origin !== allowedParentOrigin) return;
+        if (event.source !== window.top || event.origin !== allowedParentOrigin) return;
         const request = event.data;
         if (!request || request.type !== "billet-billy-rpc" ||
             typeof request.id !== "string" || !allowedMethods.has(request.method) ||
@@ -43,7 +43,7 @@
         method.apply(runner, request.args);
       });
 
-      window.parent.postMessage({ type: "billet-billy-bridge-ready" }, allowedParentOrigin);
+      window.top.postMessage({ type: "billet-billy-bridge-ready" }, allowedParentOrigin);
     </script>
   </body>
 </html>

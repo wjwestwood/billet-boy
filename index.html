@@ -1574,9 +1574,23 @@
       }
     }
 
+    function getAppsScriptBridgeWindow() {
+      try {
+        let frameWindow = document.getElementById("appsScriptBridge").contentWindow;
+        for (let depth = 0; depth < 8; depth++) {
+          if (frameWindow.length === 0) return frameWindow;
+          if (frameWindow.length !== 1) return null;
+          frameWindow = frameWindow.frames[0];
+        }
+      } catch (error) {
+        return null;
+      }
+      return null;
+    }
+
     window.addEventListener("message", event => {
-      const frame = document.getElementById("appsScriptBridge");
-      if (event.source !== frame.contentWindow || !isAppsScriptOrigin(event.origin)) return;
+      const bridgeWindow = getAppsScriptBridgeWindow();
+      if (!bridgeWindow || event.source !== bridgeWindow || !isAppsScriptOrigin(event.origin)) return;
       const message = event.data;
       if (!message || typeof message !== "object") return;
       if (message.type === "billet-billy-bridge-ready") {
@@ -1630,7 +1644,8 @@
         });
       }
 
-      const frame = document.getElementById("appsScriptBridge");
+      const bridgeWindow = getAppsScriptBridgeWindow();
+      if (!bridgeWindow) throw new Error("Apps Script bridge frame is unavailable. Reload the page and try again.");
       const id = `request-${Date.now()}-${++nextAppsScriptRequestId}`;
       return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -1638,7 +1653,10 @@
           reject(new Error("Apps Script request timed out. Try again."));
         }, 30000);
         appsScriptPendingRequests.set(id, { resolve, reject, timeout });
-        frame.contentWindow.postMessage({ type: "billet-billy-rpc", id, method: methodName, args }, appsScriptBridgeOrigin);
+        bridgeWindow.postMessage(
+          { type: "billet-billy-rpc", id, method: methodName, args },
+          appsScriptBridgeOrigin
+        );
       });
     }
 
