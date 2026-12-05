@@ -83,8 +83,8 @@ The Stock and Parameters tabs are seeded with the app's existing example values.
 createdAt, estimateNumber, customer, partName, quantity, material, length, diameter, unit, stockId, stockMaterial, stockLength, stockDiameter, stockUnit, stockPrice, materialCost, laborCost, rushCost, customToolingCost, pitaCost, setupCost, totalCost, notes, quoteData
 ```
 
-The app appends one row per estimate. `quoteData` contains the quote fields as JSON; pasted part images are not stored in the Sheet.
+The app appends one row per estimate. `quoteData` contains the quote fields as JSON, including the private Drive image file ID and saved alternate-quantity totals when present. Image bytes are stored in the owner's private Drive folder, not in the Sheet.
 
-Enter an `estimateNumber` beside **Save estimate to Sheet** and choose **Retrieve** to print or save that estimate as a PDF. Retrieved PDFs use the saved row's totals, so later setting changes do not alter historical prices. Since the Sheet does not store pasted images or alternate-quantity totals, retrieved PDFs omit those.
+Enter an `estimateNumber` beside **Save estimate to Sheet** and choose **Retrieve** to print or save that estimate as a PDF. Retrieved PDFs use the saved row's totals, so later setting changes do not alter historical prices. Estimates saved with image and alternate-quantity support also retrieve their screenshot and saved quantity prices; older estimates without those saved fields omit them.
 
 Keep the spreadsheet restricted; it does not need to be shared with app users. The Apps Script owner must have permission to read and write it. Estimate rows can contain customer and part details, so restrict access to the workbook and the Apps Script project.

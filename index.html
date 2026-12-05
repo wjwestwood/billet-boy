@@ -336,6 +336,8 @@
     .part-image-status { margin: 6px 0 0; color: var(--muted); font-size: .68rem; }
     .quote-line { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; color: #cbd5e1; font-size: .78rem; }
     .quote-line span:last-child { color: var(--text); font: 600 .77rem "JetBrains Mono", monospace; text-align: right; }
+    .quote-line .quote-line-value { display: grid; justify-items: end; gap: 2px; }
+    .quote-line-value small { color: var(--muted); font: 400 .62rem/1.3 "Plus Jakarta Sans", sans-serif; }
     .quote-line.subtle { color: var(--muted); font-size: .7rem; }
     .quote-line[hidden], .custom-tooling-fields[hidden], #printCustomToolingRow[hidden] { display: none; }
     .multiple-quantity-toggle { display: flex; align-items: center; gap: 8px; margin-top: 7px; color: #cbd5e1; font-size: .7rem; font-weight: 700; cursor: pointer; }
@@ -675,7 +677,7 @@
               <p id="partImageStatus" class="part-image-status" role="status" aria-live="polite"></p>
             </section>
             <div class="quote-line"><span>Stock material</span><span id="materialCost">$0.00</span></div>
-            <div class="quote-line"><span>Machining labor</span><span id="laborCost">$0.00</span></div>
+            <div class="quote-line"><span>Machining labor</span><span class="quote-line-value"><span id="laborCost">$0.00</span><small id="machiningTimePerPart">Machining time: — min/part</small></span></div>
             <div class="quote-line"><span id="rushLineLabel">Rush surcharge (off)</span><span id="rushCost">$0.00</span></div>
             <div id="customToolingLine" class="quote-line" hidden><span id="customToolingLineLabel">Custom tooling</span><span id="customToolingLineCost">$0.00</span></div>
             <div class="quote-line"><span id="pitaLineLabel">PITA adjustment (0%)</span><span id="pitaCost">$0.00</span></div>
@@ -919,6 +921,7 @@
     let settingsLoadedFromSheet = false;
     let appSessionToken = "";
     let savedEstimateNumber = "";
+    let isSavingEstimate = false;
     let appsScriptBridgeReady = false;
     let appsScriptBridgeOrigin = "";
     let nextAppsScriptRequestId = 0;
@@ -1265,13 +1268,18 @@
       const learningDecayRate = numberOrZero(config.rates.learningDecayRate);
       const maxBatchSpeedupPercent = numberOrZero(config.rates.maxBatchSpeedupPercent);
       const batchSpeedupHalfLifeQty = Math.max(0.1, numberOrZero(config.rates.batchSpeedupHalfLifeQty));
-      let totalCycleMinutes = 0;
-      for (let i = 1; i <= quantity; i++) {
-        totalCycleMinutes += baseCycleMinutes *
-          (1 + (firstArticlePenaltyPercent / 100) * Math.exp(-learningDecayRate * (i - 1))) *
-          (1 - (maxBatchSpeedupPercent / 100) *
-            (1 - Math.exp(-0.693 * (i - 1) / batchSpeedupHalfLifeQty)));
-      }
+      const firstArticlePenalty = firstArticlePenaltyPercent / 100;
+      const batchSpeedup = maxBatchSpeedupPercent / 100;
+      const firstArticleDecay = Math.exp(-learningDecayRate);
+      const batchSpeedupDecay = Math.exp(-0.693 / batchSpeedupHalfLifeQty);
+      const geometricSum = ratio =>
+        ratio === 1 ? quantity : (1 - ratio ** quantity) / (1 - ratio);
+      const totalCycleMinutes = baseCycleMinutes * (
+        (1 - batchSpeedup) * quantity +
+        firstArticlePenalty * (1 - batchSpeedup) * geometricSum(firstArticleDecay) +
+        batchSpeedup * geometricSum(batchSpeedupDecay) +
+        firstArticlePenalty * batchSpeedup * geometricSum(firstArticleDecay * batchSpeedupDecay)
+      );
       const secondOpsMinutes = quote.secondOpsEnabled
         ? numberOrZero(quote.secondOpsMinutes) * quantity
         : 0;
@@ -1370,6 +1378,7 @@
         .every(id => numberOrZero(document.getElementById(id).value) > 0);
       const quoteReady = Boolean(stock && hasPartDimensions);
       const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
+      const laborEstimate = quoteReady ? estimateLabor(quantity) : null;
       const totals = quoteReady
         ? estimateQuoteTotals(quantity, stock)
         : {
@@ -1393,6 +1402,9 @@
       document.getElementById("rushLineLabel").textContent = quote.rushEnabled ? `Rush surcharge (${rushPercent}%)` : "Rush surcharge (off)";
       document.getElementById("materialCost").textContent = money(materialCost);
       document.getElementById("laborCost").textContent = money(laborCost);
+      document.getElementById("machiningTimePerPart").textContent = laborEstimate
+        ? `Machining time: ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(laborEstimate.cycle)} min/part`
+        : "Machining time: — min/part";
       document.getElementById("rushCost").textContent = money(rushCost);
       document.getElementById("pitaCost").textContent = money(pitaCost);
       document.getElementById("customToolingLine").hidden = !quote.customToolingEnabled;
@@ -1735,18 +1747,35 @@
 
     function expireAppSession() {
       appSessionToken = "";
-      sessionStorage.removeItem(APP_SESSION_STORAGE_KEY);
+      try {
+        sessionStorage.removeItem(APP_SESSION_STORAGE_KEY);
+      } catch (error) {
+        console.warn("Could not clear the expired app session from this browser.", error);
+      }
       showAppPasswordGate("Your session expired. Enter the app password again.");
     }
 
     async function openAppWithSession(token) {
       appSessionToken = token;
-      sessionStorage.setItem(APP_SESSION_STORAGE_KEY, token);
+      let sessionStorageUnavailable = false;
+      try {
+        sessionStorage.setItem(APP_SESSION_STORAGE_KEY, token);
+      } catch (error) {
+        console.warn("Could not save the app session in this browser.", error);
+        sessionStorageUnavailable = true;
+      }
       document.getElementById("appSessionLoading").hidden = true;
       document.getElementById("appPasswordGate").hidden = true;
       document.body.classList.remove("app-locked");
       try {
         await refreshSheetConfig();
+        if (sessionStorageUnavailable) {
+          setSheetStatus(
+            "Settings loaded, but this browser cannot remember the session; enter the password again after reload.",
+            false,
+            true
+          );
+        }
       } catch (error) {
         console.error("Could not load settings from Google Sheets.", error);
         setSheetStatus(`Could not load Google Sheet settings: ${error.message}`, true);
@@ -1754,7 +1783,16 @@
     }
 
     async function restoreAppSession() {
-      const token = sessionStorage.getItem(APP_SESSION_STORAGE_KEY);
+      let token;
+      try {
+        token = sessionStorage.getItem(APP_SESSION_STORAGE_KEY);
+      } catch (error) {
+        console.warn("Could not read the app session from this browser.", error);
+        showAppPasswordGate(
+          "Browser session storage is unavailable. Enter the password; you may need to enter it again after reload."
+        );
+        return;
+      }
       if (!token) {
         showAppPasswordGate();
         return;
@@ -1817,6 +1855,9 @@
       if (rates.batchSpeedupHalfLifeQty <= 0) {
         throw new Error("Parameters batchSpeedupHalfLifeQty must be greater than zero.");
       }
+      if (rates.maxBatchSpeedupPercent > 100) {
+        throw new Error("Parameters maxBatchSpeedupPercent must be between 0 and 100.");
+      }
 
       const materialRemovalRates = {};
       [...new Set(stock.map(item => item.material))].forEach(material => {
@@ -1837,7 +1878,8 @@
       settingsLoadedFromSheet = true;
       quote.stockId = "";
       renderSettings();
-      document.getElementById("saveEstimate").disabled = savedEstimateNumber === quote.estimateNumber;
+      document.getElementById("saveEstimate").disabled =
+        isSavingEstimate || savedEstimateNumber === quote.estimateNumber;
       setSheetStatus("Settings loaded from Google Sheets", false, true);
     }
 
@@ -2000,6 +2042,7 @@
 
     document.getElementById("saveEstimate").addEventListener("click", async event => {
       const button = event.currentTarget;
+      if (isSavingEstimate) return;
       if (!settingsLoadedFromSheet) {
         setSheetStatus("Load Google Sheet settings before saving an estimate.", true);
         return;
@@ -2008,16 +2051,25 @@
         setSheetStatus("This estimate is already saved. Start a new quote to save another.", true);
         return;
       }
+      isSavingEstimate = true;
       button.disabled = true;
       setSheetStatus("Saving estimate to Google Sheets…");
       try {
+        const estimateNumber = ensureEstimateNumber();
+        const quoteSnapshot = JSON.stringify(quote);
         await appendEstimateToSheet();
-        savedEstimateNumber = ensureEstimateNumber();
-        setSheetStatus(`Estimate ${savedEstimateNumber} saved to the Estimates tab.`, false, true);
+        savedEstimateNumber = estimateNumber;
+        if (quote.estimateNumber === estimateNumber && JSON.stringify(quote) !== quoteSnapshot) {
+          quote.estimateNumber = generateEstimateNumber();
+          document.getElementById("quoteEstimateNumber").textContent = quote.estimateNumber;
+          persistQuote();
+        }
+        setSheetStatus(`Estimate ${estimateNumber} saved to the Estimates tab.`, false, true);
       } catch (error) {
         console.error("Could not save estimate to Google Sheets.", error);
         setSheetStatus(`Could not save estimate: ${error.message}`, true);
       } finally {
+        isSavingEstimate = false;
         button.disabled = !settingsLoadedFromSheet || savedEstimateNumber === quote.estimateNumber;
       }
     });
@@ -2176,12 +2228,21 @@
       if (!window.confirm("Start a new quote? This clears the current draft on this device.")) return;
       quote = clone(DEFAULT_QUOTE);
       savedEstimateNumber = "";
-      localStorage.removeItem(QUOTE_KEY);
+      let draftRemovalFailed = false;
+      try {
+        localStorage.removeItem(QUOTE_KEY);
+      } catch (error) {
+        console.error("Could not remove the saved draft from this browser.", error);
+        draftRemovalFailed = true;
+      }
       applyQuoteToForm();
       ensureEstimateNumber();
       renderPartImage();
       document.getElementById("partImageStatus").textContent = "";
-      document.getElementById("saveEstimate").disabled = !settingsLoadedFromSheet;
+      if (draftRemovalFailed) {
+        setSheetStatus("The quote was reset for this session, but the saved draft could not be cleared from this browser.", true);
+      }
+      document.getElementById("saveEstimate").disabled = !settingsLoadedFromSheet || isSavingEstimate;
     });
 
     renderSettings();
