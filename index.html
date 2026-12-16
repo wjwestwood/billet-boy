@@ -1271,6 +1271,9 @@
 
     function quoteIsReady(stock, item = quote) {
       const hasDimensions = numberOrZero(item.length) > 0 && numberOrZero(item.diameter) > 0;
+      if (item.customerProvidesMaterial) {
+        return hasDimensions && (!isOtherMaterial(item) || hasOtherMaterialDetails(item));
+      }
       return hasDimensions && (isOtherMaterial(item) ? hasOtherMaterialDetails(item) : Boolean(stock));
     }
 
@@ -1342,7 +1345,7 @@
         convert(numberOrZero(quote.length), quote.unit, "mm") / 60;
       const stock = config.stock.find(item => item.id === quote.stockId);
       let sizeCycleMinutes = 0;
-      if (stock || isOtherMaterial()) {
+      if (stock || isOtherMaterial() || quote.customerProvidesMaterial) {
         const stockDiameterMm = stock
           ? stockSize(stock, "mm")[1]
           : convert(
@@ -1465,13 +1468,17 @@
 
     function renderStockOptions() {
       const select = document.getElementById("stockSelect");
-      if (isOtherMaterial()) {
+      if (quote.customerProvidesMaterial || isOtherMaterial()) {
         quote.stockId = "";
-        select.innerHTML = '<option value="">Not needed for other material</option>';
+        select.innerHTML = quote.customerProvidesMaterial
+          ? '<option value="">Not needed for customer-provided material</option>'
+          : '<option value="">Not needed for other material</option>';
         select.disabled = true;
         const result = document.getElementById("stockResult");
         result.classList.remove("no-fit");
-        result.innerHTML = '<div><div class="stock-result-title">Other material</div><div class="stock-result-name">Pricing uses the material name and $/ft entered above.</div></div>';
+        result.innerHTML = quote.customerProvidesMaterial
+          ? '<div><div class="stock-result-title">Customer-provided material</div><div class="stock-result-name">A matching stock blank is not required.</div></div>'
+          : '<div><div class="stock-result-title">Other material</div><div class="stock-result-name">Pricing uses the material name and $/ft entered above.</div></div>';
         return null;
       }
       select.disabled = false;
@@ -1542,7 +1549,11 @@
       document.getElementById("unitPrice").textContent = quoteReady
         ? `Estimated ${money(total / quantity)} per part`
         : hasPartDimensions
-          ? isOtherMaterial() ? "Enter the other material name and price to complete the estimate." : "No fitting stock blank. Update the dimensions or catalog."
+          ? isOtherMaterial()
+            ? quote.customerProvidesMaterial
+              ? "Enter the other material name to complete the estimate."
+              : "Enter the other material name and price to complete the estimate."
+            : "No fitting stock blank. Update the dimensions or catalog."
           : "Enter dimensions to get a stock match.";
       const selectedFeatures = [];
       if (quote.holesEnabled) selectedFeatures.push(`${numberOrZero(quote.holesCount)} holes`);
