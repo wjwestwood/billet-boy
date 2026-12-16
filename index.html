@@ -2288,7 +2288,7 @@
       if (printQuote.secondOpsEnabled) features.push(`${numberOrZero(printQuote.secondOpsMinutes)} min second operations`);
       const printValues = {
         printDate: new Intl.DateTimeFormat("en-GB", {
-          day: "2-digit", month: "short", year: "numeric", timeZone: savedEstimate ? "UTC" : undefined
+          day: "2-digit", month: "short", year: "numeric", timeZone: "America/Vancouver"
         })
           .format(savedEstimate ? savedEstimate.createdAt : new Date()).replace(/ /g, "-"),
         printEstimateNumber: savedEstimate ? savedEstimate.estimateNumber : ensureEstimateNumber(),
