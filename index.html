@@ -153,6 +153,9 @@
       gap: 13px 12px;
     }
     .order-details-row > .material-field { grid-column: span 2; }
+    .other-material-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px 12px; }
+    .other-material-fields[hidden] { display: none; }
+    .other-material-help { grid-column: 1 / -1; margin: -5px 0 0; }
     .field label, .field-label {
       display: flex;
       align-items: center;
@@ -216,11 +219,15 @@
     .info-button[aria-expanded="true"] .info-tooltip { visibility: visible; opacity: 1; }
     .rush-toggle { display: flex; align-items: center; gap: 8px; min-height: 40px; color: #cbd5e1; font-size: .78rem; font-weight: 700; cursor: pointer; }
     .rush-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-    .rush-control { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; }
-    .rush-rate-field { display: flex; align-items: center; gap: 8px; width: auto; }
+    .rush-control { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .surcharge-option { grid-column: 1; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 0 12px; min-width: 0; }
+    .surcharge-setting { justify-self: start; min-width: 0; }
+    .rush-rate-field { display: flex; align-items: center; gap: 4px; width: auto; }
     .rush-rate-field[hidden] { display: none; }
-    .rush-rate-field label { margin: 0; white-space: nowrap; }
     .rush-rate-field input { width: 84px; }
+    .rush-rate-field span { color: var(--muted); font-size: .78rem; }
+    .surcharge-help { grid-column: 1 / -1; margin: 0 0 4px; }
+    .surcharge-help[hidden] { display: none; }
     .optional { color: #64748b; font-size: .67rem; font-weight: 500; }
     input, select {
       width: 100%;
@@ -306,11 +313,12 @@
     input[type="range"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
     .pita-ticks { position: relative; height: 6px; margin: 0 8px; }
     .pita-ticks span { position: absolute; top: 0; width: 2px; height: 6px; border-radius: 1px; background: var(--muted); transform: translateX(-50%); }
-    .pita-ticks span:nth-child(1) { left: 20%; }
-    .pita-ticks span:nth-child(2) { left: 40%; }
-    .pita-ticks span:nth-child(3) { left: 60%; }
-    .pita-ticks span:nth-child(4) { left: 80%; }
-    .pita-ticks span:nth-child(5) { left: 100%; }
+    .pita-ticks span:nth-child(1) { left: 16.666%; }
+    .pita-ticks span:nth-child(2) { left: 33.333%; }
+    .pita-ticks span:nth-child(3) { left: 50%; }
+    .pita-ticks span:nth-child(4) { left: 66.666%; }
+    .pita-ticks span:nth-child(5) { left: 83.333%; }
+    .pita-ticks span:nth-child(6) { left: 100%; }
     .pita-scale { display: flex; justify-content: space-between; margin: 3px 8px 0; color: #cbd5e1; font-size: .72rem; font-weight: 800; }
     .quote-card { position: sticky; top: 16px; padding: 0; overflow: hidden; }
     .quote-header { padding: 14px 18px; border-bottom: 1px solid var(--card-border); }
@@ -340,7 +348,7 @@
     .quote-line-value small { color: var(--muted); font: 400 .62rem/1.3 "Plus Jakarta Sans", sans-serif; }
     .quote-line.subtle { color: var(--muted); font-size: .7rem; }
     .quote-line[hidden], .custom-tooling-fields[hidden], #printCustomToolingRow[hidden] { display: none; }
-    .multiple-quantity-toggle { display: flex; align-items: center; gap: 8px; margin-top: 7px; color: #cbd5e1; font-size: .7rem; font-weight: 700; cursor: pointer; }
+    .multiple-quantity-toggle { align-items: center; margin-bottom: 8px; cursor: pointer; }
     .multiple-quantity-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
     .custom-tooling-fields { margin-top: 12px; }
     .quote-divider { height: 1px; margin: 12px 0; background: var(--card-border); }
@@ -552,11 +560,42 @@
                 <select id="material"></select>
               </div>
             </div>
+            <div id="otherMaterialFields" class="other-material-fields" hidden>
+              <div class="field">
+                <label for="otherMaterialName">Material name</label>
+                <input id="otherMaterialName" type="text" placeholder="e.g. Brass">
+              </div>
+              <div class="field">
+                <label for="otherMaterialPricePerFt">$/ft</label>
+                <input id="otherMaterialPricePerFt" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal">
+              </div>
+              <p class="hint other-material-help">Price is based on required length, including length allowance, and uses the existing material markup.</p>
+            </div>
             <div class="rush-control">
-              <label class="rush-toggle" for="rushEnabled"><input id="rushEnabled" type="checkbox">Rush</label>
-              <div id="rushRateField" class="field rush-rate-field" hidden>
-                <label for="rushPercent">Rush surcharge (%)</label>
-                <input id="rushPercent" type="number" min="0" step="any">
+              <div class="surcharge-option">
+                <label class="rush-toggle" for="customerProvidesMaterial"><input id="customerProvidesMaterial" type="checkbox">Customer provides material</label>
+                <div class="surcharge-setting"></div>
+                <p id="customerProvidesMaterialHelp" class="hint surcharge-help" hidden>Material charges are removed; the material name remains on the estimate.</p>
+              </div>
+              <div class="surcharge-option">
+                <label class="rush-toggle" for="tightToleranceEnabled"><input id="tightToleranceEnabled" type="checkbox">Tight tolerance</label>
+                <div class="surcharge-setting">
+                  <div id="tightToleranceRateField" class="field rush-rate-field" hidden>
+                    <input id="tightTolerancePercent" type="number" min="0" step="any" value="10" inputmode="decimal" aria-label="Tight tolerance surcharge percentage">
+                    <span aria-hidden="true">%</span>
+                  </div>
+                </div>
+                <p id="tightToleranceHelp" class="hint surcharge-help" hidden>Tight tolerance applies the selected percentage to machining labor only, not material or setup.</p>
+              </div>
+              <div class="surcharge-option">
+                <label class="rush-toggle" for="rushEnabled"><input id="rushEnabled" type="checkbox">Rush</label>
+                <div class="surcharge-setting">
+                  <div id="rushRateField" class="field rush-rate-field" hidden>
+                    <input id="rushPercent" type="number" min="0" step="any" aria-label="Rush surcharge percentage">
+                    <span aria-hidden="true">%</span>
+                  </div>
+                </div>
+                <p id="rushHelp" class="hint surcharge-help" hidden>Rush applies to material, machining labor, and setup—not tooling, PITA, or tight tolerance.</p>
               </div>
             </div>
           </div>
@@ -566,12 +605,12 @@
           <div class="section-heading"><span class="section-number">02</span><h2 id="dimensions-heading">Finished dimensions</h2></div>
           <div class="dimensions-row">
             <div class="field">
-              <label for="length">Length</label>
-              <input id="length" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal">
-            </div>
-            <div class="field">
               <label for="diameter">Diameter</label>
               <input id="diameter" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal">
+            </div>
+            <div class="field">
+              <label for="length">Length</label>
+              <input id="length" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal">
             </div>
             <div class="dimension-unit" role="group" aria-label="Dimension units">
               <button class="unit-button" type="button" data-unit="mm" aria-pressed="true">MM</button>
@@ -653,10 +692,10 @@
             <output id="pitaFactorValue" class="pita-value" for="pitaFactor">+0%</output>
           </div>
           <div class="pita-field">
-            <input id="pitaFactor" type="range" min="0" max="5" step="1" value="0" aria-labelledby="pita-heading" aria-describedby="pitaFactorHelp">
-            <div class="pita-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <div class="pita-scale" aria-hidden="true"><span>EZ</span><span>PITA</span></div>
-            <p id="pitaFactorHelp" class="hint">Adds 3% per level, up to 15%, to the estimate.</p>
+            <input id="pitaFactor" type="range" min="0" max="30" step="5" value="0" aria-labelledby="pita-heading" aria-describedby="pitaFactorHelp">
+            <div class="pita-ticks" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="pita-scale" aria-hidden="true"><span>0%</span><span>30%</span></div>
+            <p id="pitaFactorHelp" class="hint">Adds 0–30% in 5% steps to the estimate.</p>
           </div>
         </section>
       </div>
@@ -678,18 +717,19 @@
             </section>
             <div class="quote-line"><span>Stock material</span><span id="materialCost">$0.00</span></div>
             <div class="quote-line"><span>Machining labor</span><span class="quote-line-value"><span id="laborCost">$0.00</span><small id="machiningTimePerPart">Machining time: — min/part</small></span></div>
+            <div class="quote-line"><span id="tightToleranceLineLabel">Tight tolerance surcharge (off)</span><span id="tightToleranceCost">$0.00</span></div>
             <div class="quote-line"><span id="rushLineLabel">Rush surcharge (off)</span><span id="rushCost">$0.00</span></div>
             <div id="customToolingLine" class="quote-line" hidden><span id="customToolingLineLabel">Custom tooling</span><span id="customToolingLineCost">$0.00</span></div>
             <div class="quote-line"><span id="pitaLineLabel">PITA adjustment (0%)</span><span id="pitaCost">$0.00</span></div>
             <div class="quote-line"><span id="setupLineLabel">Setup (0.5 hr)</span><span id="setupCost">$0.00</span></div>
             <div class="quote-line"><span>Quantity</span><span id="quoteQuantity">1 pc</span></div>
+            <label class="quote-line multiple-quantity-toggle"><span>Show multiple qty's on estimate</span><input id="showMultipleQuantities" type="checkbox"></label>
             <div class="quote-divider"></div>
             <div class="total-label">Estimated total</div>
             <div id="totalCost" class="total-value" aria-live="polite">$0.00</div>
             <div id="unitPrice" class="unit-price">Enter dimensions to get a stock match.</div>
             <div class="quote-divider"></div>
             <div class="quote-line subtle"><span>Estimate includes</span><span id="featureSummary">No features selected</span></div>
-            <label class="multiple-quantity-toggle"><input id="showMultipleQuantities" type="checkbox">Show multiple qty's on estimate</label>
             <div class="quote-actions">
               <button id="newQuote" class="button" type="button">New quote</button>
               <button id="exportPdf" class="button export-pdf primary" type="button">Export PDF</button>
@@ -807,7 +847,7 @@
                       <col class="stock-price-column">
                       <col class="stock-availability-column">
                     </colgroup>
-                    <thead><tr><th>Material / stock</th><th>Length</th><th>Ø</th><th>Unit</th><th>Price</th><th>In stock</th></tr></thead>
+                    <thead><tr><th>Material / stock</th><th>Ø</th><th>Length</th><th>Unit</th><th>Price</th><th>In stock</th></tr></thead>
                     <tbody id="stockRows"></tbody>
                   </table>
                 </div>
@@ -843,6 +883,7 @@
         <tbody>
           <tr><th scope="row">Stock material</th><td id="printMaterialCost"></td></tr>
           <tr><th scope="row" id="printLaborLabel">Machining labour</th><td id="printLaborCost"></td></tr>
+          <tr><th scope="row" id="printTightToleranceLabel">Tight tolerance surcharge</th><td id="printTightToleranceCost"></td></tr>
           <tr><th scope="row" id="printSetupLabel">Setup (0.5 hr)</th><td id="printSetupCost"></td></tr>
           <tr><th scope="row" id="printRushLabel"></th><td id="printRushCost"></td></tr>
           <tr id="printCustomToolingRow" hidden><th scope="row" id="printCustomToolingLabel">Custom tooling</th><td id="printCustomToolingCost"></td></tr>
@@ -879,8 +920,9 @@
     ];
     const SUPPORTED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
     const MAX_SCREENSHOT_SIZE_BYTES = 3 * 1024 * 1024;
-    const PITA_MAX = 5;
-    const PITA_RATE_PER_LEVEL = 0.03;
+    const PITA_MAX = 30;
+    const PITA_STEP = 5;
+    const OTHER_MATERIAL_VALUE = "__other__";
     const DEFAULT_MATERIAL_REMOVAL_RATE = 2;
     const DEFAULT_SECOND_OP_MINUTES = 20;
     const ESTIMATE_QUANTITIES = [1, 2, 5, 10, 25, 50, 100, 200, 500, 1000];
@@ -907,7 +949,11 @@
       estimateNumber: "", customer: "", partName: "", quantity: 1, material: "6061 Aluminum",
       length: "", diameter: "", unit: "mm", unitExplicit: false, lengthAllowancePercent: 10,
       cleanupAllowanceMm: 1, stockId: "",
-      rushEnabled: false, holesEnabled: false, holesCount: 1, threadsEnabled: false, threadsCount: 1, pitaFactor: 0,
+      otherMaterialName: "", otherMaterialPricePerFt: "",
+      customerProvidesMaterial: false,
+      rushEnabled: false, tightToleranceEnabled: false, tightTolerancePercent: 10,
+      holesEnabled: false, holesCount: 1, threadsEnabled: false, threadsCount: 1, pitaFactor: 0,
+      pitaScaleVersion: 2,
       customToolingEnabled: false, customToolingCost: 0, customToolingPercent: 100,
       hexEnabled: false, hexCount: 1, externalThreadsEnabled: false, externalThreadsCount: 1,
       secondOpsEnabled: false, secondOpsMinutes: DEFAULT_SECOND_OP_MINUTES, setupHours: 1.5, notes: "", partImage: "", showMultipleQuantities: false
@@ -1057,6 +1103,10 @@
           const partImage = typeof saved.partImage === "string" &&
             /^data:image\/(png|jpeg|webp|gif);base64,/.test(saved.partImage) ? saved.partImage : "";
           const quote = { ...DEFAULT_QUOTE, ...saved, partImage };
+          if (saved.pitaScaleVersion !== 2) {
+            quote.pitaFactor = numberOrZero(saved.pitaFactor) * 3;
+          }
+          quote.pitaScaleVersion = 2;
           if (!Object.prototype.hasOwnProperty.call(saved, "diameter")) {
             const legacyWidth = Number(saved.width);
             quote.diameter = Number.isFinite(legacyWidth) && legacyWidth > 0
@@ -1183,6 +1233,11 @@
       return Number.isFinite(number) && number > 0 ? number : 0;
     }
 
+    function normalizePitaPercent(value) {
+      const rounded = Math.round(numberOrZero(value) / PITA_STEP) * PITA_STEP;
+      return Math.min(PITA_MAX, Math.max(0, rounded));
+    }
+
     function money(value) {
       return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number.isFinite(value) ? value : 0);
     }
@@ -1196,6 +1251,28 @@
     function convert(value, from, to) {
       if (from === to) return value;
       return from === "in" ? value * 25.4 : value / 25.4;
+    }
+
+    function isOtherMaterial(item = quote) {
+      return item.material === OTHER_MATERIAL_VALUE;
+    }
+
+    function hasOtherMaterialDetails(item = quote) {
+      const price = Number(item.otherMaterialPricePerFt);
+      return Boolean(String(item.otherMaterialName || "").trim()) &&
+        (item.customerProvidesMaterial ||
+          (item.otherMaterialPricePerFt !== "" && Number.isFinite(price) && price >= 0));
+    }
+
+    function quoteIsReady(stock, item = quote) {
+      const hasDimensions = numberOrZero(item.length) > 0 && numberOrZero(item.diameter) > 0;
+      return hasDimensions && (isOtherMaterial(item) ? hasOtherMaterialDetails(item) : Boolean(stock));
+    }
+
+    function materialName(item = quote) {
+      return isOtherMaterial(item)
+        ? String(item.otherMaterialName || "").trim() || "Other"
+        : item.material || "Not selected";
     }
 
     function stockSize(stock, unit) {
@@ -1215,6 +1292,14 @@
       return rawMaterialCost * (1 + numberOrZero(config.rates.materialMarkup) / 100);
     }
 
+    function otherMaterialCost(quantity) {
+      const lengthInFeet = quote.unit === "in"
+        ? requiredStockLength() / 12
+        : requiredStockLength() / 304.8;
+      const rawMaterialCost = numberOrZero(quote.otherMaterialPricePerFt) * lengthInFeet * quantity;
+      return rawMaterialCost * (1 + numberOrZero(config.rates.materialMarkup) / 100);
+    }
+
     function customToolingSplit() {
       const amount = numberOrZero(quote.customToolingCost);
       const percent = Math.min(100, numberOrZero(quote.customToolingPercent));
@@ -1223,11 +1308,15 @@
     }
 
     function estimateQuoteTotals(quantity, stock) {
-      const materialCost = stockMaterialCostPerPart(stock) * quantity;
+      const materialCost = quote.customerProvidesMaterial
+        ? 0
+        : isOtherMaterial() ? otherMaterialCost(quantity) : stockMaterialCostPerPart(stock) * quantity;
       const laborCost = estimateLabor(quantity).cost;
       const setupCost = numberOrZero(quote.setupHours) * numberOrZero(config.rates.hourlyRate);
-      const pitaFactor = Math.min(PITA_MAX, Math.round(numberOrZero(quote.pitaFactor)));
-      const pitaCost = laborCost * pitaFactor * PITA_RATE_PER_LEVEL;
+      const tightTolerancePercent = numberOrZero(quote.tightTolerancePercent);
+      const tightToleranceCost = quote.tightToleranceEnabled ? laborCost * tightTolerancePercent / 100 : 0;
+      const pitaPercent = normalizePitaPercent(quote.pitaFactor);
+      const pitaCost = laborCost * pitaPercent / 100;
       const subtotal = materialCost + laborCost + setupCost;
       const rushCost = quote.rushEnabled ? subtotal * numberOrZero(config.rates.rushPercent) / 100 : 0;
       const toolingCost = customToolingSplit().customer;
@@ -1235,9 +1324,10 @@
         materialCost,
         laborCost,
         setupCost,
+        tightToleranceCost,
         pitaCost,
         rushCost,
-        total: subtotal + pitaCost + rushCost + toolingCost
+        total: subtotal + tightToleranceCost + pitaCost + rushCost + toolingCost
       };
     }
 
@@ -1247,15 +1337,29 @@
         convert(numberOrZero(quote.length), quote.unit, "mm") / 60;
       const stock = config.stock.find(item => item.id === quote.stockId);
       let sizeCycleMinutes = 0;
-      if (stock) {
-        const [, stockDiameterMm] = stockSize(stock, "mm");
+      if (stock || isOtherMaterial()) {
+        const stockDiameterMm = stock
+          ? stockSize(stock, "mm")[1]
+          : convert(
+            numberOrZero(quote.diameter) +
+              convert(numberOrZero(quote.cleanupAllowanceMm), "mm", quote.unit) * 2,
+            quote.unit,
+            "mm"
+          );
+        const stockLengthMm = stock
+          ? stockSize(stock, "mm")[0]
+          : convert(requiredStockLength(), quote.unit, "mm");
         const blankVolumeCm3 = Math.PI * (stockDiameterMm / 2) ** 2 *
-          convert(requiredStockLength(), quote.unit, "mm") / 1000;
+          stockLengthMm / 1000;
         const finishedDiameterMm = convert(numberOrZero(quote.diameter), quote.unit, "mm");
         const finishedVolumeCm3 = Math.PI * (finishedDiameterMm / 2) ** 2 *
           convert(numberOrZero(quote.length), quote.unit, "mm") / 1000;
         const removedVolumeCm3 = Math.max(0, blankVolumeCm3 - finishedVolumeCm3);
-        const materialRemovalRate = numberOrZero(config.materialRemovalRates[quote.material]);
+        const removalRateMaterial = isOtherMaterial()
+          ? String(quote.otherMaterialName || "").trim()
+          : quote.material;
+        const materialRemovalRate = numberOrZero(config.materialRemovalRates[removalRateMaterial]) ||
+          DEFAULT_MATERIAL_REMOVAL_RATE;
         if (materialRemovalRate > 0) sizeCycleMinutes = removedVolumeCm3 / materialRemovalRate;
       }
       const featureMinutes =
@@ -1323,18 +1427,19 @@
 
     function formatStock(stock) {
       if (!stock) return "";
-      return `${stock.material} · ${stock.length} × Ø${stock.diameter} ${stock.unit || "in"}`;
+      return `${stock.material} · Ø${stock.diameter} × ${stock.length} ${stock.unit || "in"}`;
     }
 
     function renderMaterials() {
       const select = document.getElementById("material");
       const materials = [...new Set(config.stock.map(stock => stock.material.trim()).filter(Boolean))].sort();
-      const selected = materials.includes(quote.material) ? quote.material : materials[0] || "";
+      const selected = quote.material === OTHER_MATERIAL_VALUE
+        ? OTHER_MATERIAL_VALUE
+        : materials.includes(quote.material) ? quote.material : materials[0] || OTHER_MATERIAL_VALUE;
       quote.material = selected;
-      select.innerHTML = materials.length
-        ? materials.map(material => `<option value="${escapeHtml(material)}">${escapeHtml(material)}</option>`).join("")
-        : '<option value="">No stock loaded</option>';
+      select.innerHTML = `${materials.map(material => `<option value="${escapeHtml(material)}">${escapeHtml(material)}</option>`).join("")}<option value="${OTHER_MATERIAL_VALUE}">Other</option>`;
       select.value = selected;
+      document.getElementById("otherMaterialFields").hidden = !isOtherMaterial();
     }
 
     function renderMaterialRemovalRates() {
@@ -1355,6 +1460,16 @@
 
     function renderStockOptions() {
       const select = document.getElementById("stockSelect");
+      if (isOtherMaterial()) {
+        quote.stockId = "";
+        select.innerHTML = '<option value="">Not needed for other material</option>';
+        select.disabled = true;
+        const result = document.getElementById("stockResult");
+        result.classList.remove("no-fit");
+        result.innerHTML = '<div><div class="stock-result-title">Other material</div><div class="stock-result-name">Pricing uses the material name and $/ft entered above.</div></div>';
+        return null;
+      }
+      select.disabled = false;
       const fits = findFittingStock();
       const selected = fits.find(stock => stock.id === quote.stockId) || fits[0] || null;
       quote.stockId = selected ? selected.id : "";
@@ -1367,16 +1482,16 @@
       const result = document.getElementById("stockResult");
       result.classList.toggle("no-fit", !selected && hasPartDimensions);
       result.innerHTML = selected
-        ? `<div><div class="stock-result-title">Best material cost that fits</div><div class="stock-result-name">${escapeHtml(formatStock(selected))}<span class="stock-status${selected.inStock ? "" : " stock-status-placeholder"}"${selected.inStock ? "" : ' aria-hidden="true"'}><span aria-hidden="true">✓</span> In stock</span></div></div><div class="stock-result-price">${money(stockMaterialCostPerPart(selected))} / part</div>`
+        ? `<div><div class="stock-result-title">${quote.customerProvidesMaterial ? "Stock size that fits" : "Best material cost that fits"}</div><div class="stock-result-name">${escapeHtml(formatStock(selected))}<span class="stock-status${selected.inStock ? "" : " stock-status-placeholder"}"${selected.inStock ? "" : ' aria-hidden="true"'}><span aria-hidden="true">✓</span> In stock</span></div></div><div class="stock-result-price">${quote.customerProvidesMaterial ? "Not charged" : `${money(stockMaterialCostPerPart(selected))} / part`}</div>`
         : `<div><div class="stock-result-title">Stock match</div><div class="stock-result-name">${hasPartDimensions ? "No stock blank fits these dimensions." : "Enter dimensions to find a stock blank."}</div></div>`;
       return selected;
     }
 
     function renderQuote() {
       const stock = renderStockOptions();
-      const hasPartDimensions = ["length", "diameter"]
-        .every(id => numberOrZero(document.getElementById(id).value) > 0);
-      const quoteReady = Boolean(stock && hasPartDimensions);
+      document.getElementById("otherMaterialFields").hidden = !isOtherMaterial();
+      const hasPartDimensions = numberOrZero(quote.length) > 0 && numberOrZero(quote.diameter) > 0;
+      const quoteReady = quoteIsReady(stock);
       const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
       const laborEstimate = quoteReady ? estimateLabor(quantity) : null;
       const totals = quoteReady
@@ -1384,28 +1499,32 @@
         : {
           materialCost: 0, laborCost: 0,
           setupCost: numberOrZero(quote.setupHours) * numberOrZero(config.rates.hourlyRate),
-          pitaCost: 0, rushCost: 0, total: customToolingSplit().customer
+          tightToleranceCost: 0, pitaCost: 0, rushCost: 0, total: customToolingSplit().customer
         };
-      const { materialCost, laborCost, setupCost, pitaCost, rushCost, total } = totals;
-      const pitaFactor = Math.min(PITA_MAX, Math.round(numberOrZero(quote.pitaFactor)));
-      quote.pitaFactor = pitaFactor;
-      const pitaRate = pitaFactor * PITA_RATE_PER_LEVEL;
-      const pitaPercent = Math.round(pitaRate * 100);
+      const { materialCost, laborCost, setupCost, tightToleranceCost, pitaCost, rushCost, total } = totals;
+      const pitaPercent = normalizePitaPercent(quote.pitaFactor);
+      quote.pitaFactor = pitaPercent;
       const rushPercent = numberOrZero(config.rates.rushPercent);
+      quote.tightTolerancePercent = numberOrZero(quote.tightTolerancePercent);
       quote.customToolingCost = numberOrZero(quote.customToolingCost);
       const tooling = customToolingSplit();
       quote.customToolingPercent = tooling.percent;
-      document.getElementById("pitaFactor").value = pitaFactor;
-      document.getElementById("pitaFactor").setAttribute("aria-valuetext", `Level ${pitaFactor} of ${PITA_MAX}; adds ${pitaPercent} percent`);
+      document.getElementById("pitaFactor").value = pitaPercent;
+      document.getElementById("pitaFactor").setAttribute("aria-valuetext", `Adds ${pitaPercent} percent`);
       document.getElementById("pitaFactorValue").textContent = `+${pitaPercent}%`;
       document.getElementById("pitaLineLabel").textContent = `PITA adjustment (${pitaPercent}%)`;
       document.getElementById("rushLineLabel").textContent = quote.rushEnabled ? `Rush surcharge (${rushPercent}%)` : "Rush surcharge (off)";
+      const tightTolerancePercent = numberOrZero(quote.tightTolerancePercent);
+      document.getElementById("tightToleranceLineLabel").textContent = quote.tightToleranceEnabled
+        ? `Tight tolerance surcharge (${tightTolerancePercent}%)`
+        : "Tight tolerance surcharge (off)";
       document.getElementById("materialCost").textContent = money(materialCost);
       document.getElementById("laborCost").textContent = money(laborCost);
       document.getElementById("machiningTimePerPart").textContent = laborEstimate
         ? `Machining time: ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(laborEstimate.cycle)} min/part`
         : "Machining time: — min/part";
       document.getElementById("rushCost").textContent = money(rushCost);
+      document.getElementById("tightToleranceCost").textContent = money(tightToleranceCost);
       document.getElementById("pitaCost").textContent = money(pitaCost);
       document.getElementById("customToolingLine").hidden = !quote.customToolingEnabled;
       document.getElementById("customToolingLineLabel").textContent =
@@ -1417,7 +1536,9 @@
       document.getElementById("totalCost").textContent = quoteReady ? money(total) : "—";
       document.getElementById("unitPrice").textContent = quoteReady
         ? `Estimated ${money(total / quantity)} per part`
-        : hasPartDimensions ? "No fitting stock blank. Update the dimensions or catalog." : "Enter dimensions to get a stock match.";
+        : hasPartDimensions
+          ? isOtherMaterial() ? "Enter the other material name and price to complete the estimate." : "No fitting stock blank. Update the dimensions or catalog."
+          : "Enter dimensions to get a stock match.";
       const selectedFeatures = [];
       if (quote.holesEnabled) selectedFeatures.push(`${numberOrZero(quote.holesCount)} holes`);
       if (quote.threadsEnabled) selectedFeatures.push(`${numberOrZero(quote.threadsCount)} threaded`);
@@ -1434,15 +1555,17 @@
 
     function applyQuoteToForm() {
       ["customer", "partName", "quantity", "length", "diameter", "notes",
-        "holesCount", "threadsCount", "hexCount", "externalThreadsCount", "secondOpsMinutes", "setupHours", "pitaFactor",
+        "holesCount", "threadsCount", "hexCount", "externalThreadsCount", "secondOpsMinutes", "setupHours", "tightTolerancePercent", "pitaFactor",
         "customToolingCost", "customToolingPercent",
-        "lengthAllowancePercent", "cleanupAllowanceMm"].forEach(key => setInputValue(key, quote[key]));
-      ["rushEnabled", "holesEnabled", "threadsEnabled", "hexEnabled", "externalThreadsEnabled", "secondOpsEnabled",
-        "customToolingEnabled", "showMultipleQuantities"].forEach(key => {
+        "lengthAllowancePercent", "cleanupAllowanceMm", "otherMaterialName", "otherMaterialPricePerFt"].forEach(key => setInputValue(key, quote[key]));
+      ["rushEnabled", "tightToleranceEnabled", "holesEnabled", "threadsEnabled", "hexEnabled", "externalThreadsEnabled", "secondOpsEnabled",
+        "customToolingEnabled", "showMultipleQuantities", "customerProvidesMaterial"].forEach(key => {
         document.getElementById(key).checked = Boolean(quote[key]);
       });
       renderCustomToolingFields();
       renderRushRateField();
+      renderTightToleranceRateField();
+      renderCustomerProvidesMaterialHelp();
       document.querySelectorAll(".unit-button").forEach(button => {
         button.setAttribute("aria-pressed", String(button.dataset.unit === quote.unit));
       });
@@ -1459,6 +1582,16 @@
 
     function renderRushRateField() {
       document.getElementById("rushRateField").hidden = !quote.rushEnabled;
+      document.getElementById("rushHelp").hidden = !quote.rushEnabled;
+    }
+
+    function renderTightToleranceRateField() {
+      document.getElementById("tightToleranceRateField").hidden = !quote.tightToleranceEnabled;
+      document.getElementById("tightToleranceHelp").hidden = !quote.tightToleranceEnabled;
+    }
+
+    function renderCustomerProvidesMaterialHelp() {
+      document.getElementById("customerProvidesMaterialHelp").hidden = !quote.customerProvidesMaterial;
     }
 
     function renderCustomToolingFields() {
@@ -1493,8 +1626,8 @@
       tbody.innerHTML = config.stock.map(stock => `
         <tr>
           <td>${escapeHtml(stock.material)}</td>
-          <td>${escapeHtml(stock.length)}</td>
           <td>${escapeHtml(stock.diameter)}</td>
+          <td>${escapeHtml(stock.length)}</td>
           <td>${escapeHtml(stock.unit || "in")}</td>
           <td>${escapeHtml(money(stock.price))}</td>
           <td>${stock.inStock ? "Yes" : "No"}</td>
@@ -1516,7 +1649,7 @@
         if (key === "quantity") quote.quantity = Math.max(1, Math.floor(numberOrZero(element.value) || 1));
         if (key === "material") quote.stockId = "";
         renderQuote();
-        if (event.type === "change" && (key === "customToolingCost" || key === "customToolingPercent")) {
+        if (event.type === "change" && (key === "customToolingCost" || key === "customToolingPercent" || key === "tightTolerancePercent")) {
           element.value = quote[key];
         }
       };
@@ -1530,8 +1663,11 @@
     bindQuoteField("secondOpsMinutes", "secondOpsMinutes", Number);
     bindQuoteField("pitaFactor", "pitaFactor", Number);
     bindQuoteField("setupHours", "setupHours", Number);
+    bindQuoteField("tightTolerancePercent", "tightTolerancePercent", Number);
     bindQuoteField("customToolingCost", "customToolingCost", Number);
     bindQuoteField("customToolingPercent", "customToolingPercent", Number);
+    bindQuoteField("otherMaterialName", "otherMaterialName");
+    bindQuoteField("otherMaterialPricePerFt", "otherMaterialPricePerFt");
     bindQuoteField("material", "material");
     document.getElementById("showMultipleQuantities").addEventListener("change", event => {
       quote.showMultipleQuantities = event.target.checked;
@@ -1567,12 +1703,14 @@
     };
     window.addEventListener("resize", repositionActiveInfoTooltip);
     window.addEventListener("scroll", repositionActiveInfoTooltip, true);
-    ["rushEnabled", "holesEnabled", "threadsEnabled", "hexEnabled", "externalThreadsEnabled", "secondOpsEnabled",
+    ["customerProvidesMaterial", "rushEnabled", "tightToleranceEnabled", "holesEnabled", "threadsEnabled", "hexEnabled", "externalThreadsEnabled", "secondOpsEnabled",
       "customToolingEnabled"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => {
         quote[id] = document.getElementById(id).checked;
         renderFeatureRows();
         if (id === "rushEnabled") renderRushRateField();
+        if (id === "tightToleranceEnabled") renderTightToleranceRateField();
+        if (id === "customerProvidesMaterial") renderCustomerProvidesMaterialHelp();
         if (id === "customToolingEnabled") renderCustomToolingFields();
         renderQuote();
       });
@@ -1933,9 +2071,9 @@
       const estimateNumber = ensureEstimateNumber();
       const stock = config.stock.find(item => item.id === quote.stockId);
       const quantity = Math.max(1, Math.floor(numberOrZero(quote.quantity) || 1));
-      const ready = Boolean(stock && numberOrZero(quote.length) > 0 && numberOrZero(quote.diameter) > 0);
+      const ready = quoteIsReady(stock);
       if (!settingsLoadedFromSheet || !ready) {
-        throw new Error("Load Sheet settings and enter dimensions that match a stock blank first.");
+        throw new Error("Load Sheet settings and enter valid dimensions and material details first.");
       }
       const totals = estimateQuoteTotals(quantity, stock);
       const savedQuote = { ...quote };
@@ -1950,8 +2088,8 @@
         : [];
       const row = [
         new Date().toISOString(), estimateNumber, quote.customer, quote.partName, quantity,
-        quote.material, quote.length, quote.diameter, quote.unit, stock.id, stock.material,
-        stock.length, stock.diameter, stock.unit, stock.price, totals.materialCost, totals.laborCost,
+        materialName(), quote.length, quote.diameter, quote.unit, stock?.id || "", stock?.material || "",
+        stock?.length || "", stock?.diameter || "", stock?.unit || "", stock?.price || "", totals.materialCost, totals.laborCost,
         totals.rushCost, customToolingSplit().customer, totals.pitaCost, totals.setupCost,
         totals.total, quote.notes, JSON.stringify(savedQuote)
       ];
@@ -1973,6 +2111,10 @@
       if (!savedQuote || typeof savedQuote !== "object" || Array.isArray(savedQuote)) {
         throw new Error(`Estimate ${estimateNumber} has invalid quoteData.`);
       }
+      if (savedQuote.pitaScaleVersion !== 2) {
+        savedQuote.pitaFactor = numberOrZero(savedQuote.pitaFactor) * 3;
+        savedQuote.pitaScaleVersion = 2;
+      }
 
       const savedEstimateNumber = String(row[1] || "").trim();
       const quantity = parseNumber(String(row[4] ?? ""), `Estimate ${savedEstimateNumber} quantity`, { min: 0, exclusiveMin: true });
@@ -1988,6 +2130,9 @@
           "PITA cost", "setup cost", "total cost"
         ][index]}`)
       );
+      const tightToleranceCost = savedQuote.tightToleranceEnabled
+        ? costs[1] * numberOrZero(savedQuote.tightTolerancePercent) / 100
+        : 0;
       if (savedQuote.quantityOptions !== undefined && !Array.isArray(savedQuote.quantityOptions)) {
         throw new Error(`Estimate ${savedEstimateNumber} has invalid quantity options.`);
       }
@@ -2022,7 +2167,9 @@
         customer: String(row[2] || ""),
         partName: String(row[3] || ""),
         quantity,
-        material: String(row[5] || ""),
+        material: savedQuote.material === OTHER_MATERIAL_VALUE
+          ? OTHER_MATERIAL_VALUE
+          : String(row[5] || ""),
         length: parseNumber(String(row[6] ?? ""), `Estimate ${savedEstimateNumber} length`, { min: 0, exclusiveMin: true }),
         diameter: parseNumber(String(row[7] ?? ""), `Estimate ${savedEstimateNumber} diameter`, { min: 0, exclusiveMin: true }),
         unit,
@@ -2035,7 +2182,8 @@
         quote: quoteSnapshot,
         costs: {
           material: costs[0], labor: costs[1], rush: costs[2],
-          customTooling: costs[3], pita: costs[4], setup: costs[5], total: costs[6]
+          customTooling: costs[3], pita: costs[4], setup: costs[5],
+          tightTolerance: tightToleranceCost, total: costs[6]
         }
       };
     }
@@ -2103,12 +2251,15 @@
       const printQuote = savedEstimate ? savedEstimate.quote : quote;
       const stock = savedEstimate ? null : config.stock.find(item => item.id === quote.stockId);
       const quantity = Math.max(1, Math.floor(numberOrZero(printQuote.quantity) || 1));
-      const pitaFactor = Math.min(PITA_MAX, Math.max(0, numberOrZero(printQuote.pitaFactor)));
-      const quoteReady = Boolean(stock && ["length", "diameter"]
-        .every(id => numberOrZero(document.getElementById(id).value) > 0));
+      const pitaPercent = normalizePitaPercent(printQuote.pitaFactor);
+      const quoteReady = quoteIsReady(stock, printQuote);
       const laborEstimate = savedEstimate ? null : estimateLabor(quantity);
       const laborCost = savedEstimate ? savedEstimate.costs.labor : quoteReady ? laborEstimate.cost : 0;
-      const laborPita = savedEstimate ? savedEstimate.costs.pita : laborCost * pitaFactor * PITA_RATE_PER_LEVEL;
+      const laborPita = savedEstimate ? savedEstimate.costs.pita : laborCost * pitaPercent / 100;
+      const tightTolerancePercent = numberOrZero(printQuote.tightTolerancePercent);
+      const tightToleranceCost = savedEstimate
+        ? savedEstimate.costs.tightTolerance
+        : printQuote.tightToleranceEnabled ? laborCost * tightTolerancePercent / 100 : 0;
       const tooling = savedEstimate
         ? { percent: numberOrZero(printQuote.customToolingPercent), customer: savedEstimate.costs.customTooling }
         : customToolingSplit();
@@ -2128,8 +2279,8 @@
         printCustomer: printQuote.customer || "—",
         printPartName: printQuote.partName || "Unnamed part",
         printQuantity: `${quantity} ${quantity === 1 ? "pc" : "pcs"}`,
-        printDimensions: `${printQuote.length || "?"} x ${printQuote.diameter || "?"}Ø ${printQuote.unit}`,
-        printMaterial: printQuote.material || "Not selected",
+        printDimensions: `${printQuote.diameter || "?"}Ø x ${printQuote.length || "?"} ${printQuote.unit}`,
+        printMaterial: materialName(printQuote),
         printRush: printQuote.rushEnabled ? "Yes" : "No",
         printRushLabel: "Rush surcharge",
         printFeatures: features.join(", ") || "None specified",
@@ -2140,6 +2291,10 @@
         printSetupLabel: `Setup (${numberOrZero(printQuote.setupHours)} hr)`,
         printSetupCost: savedEstimate ? money(savedEstimate.costs.setup) : money(numberOrZero(printQuote.setupHours) * numberOrZero(config.rates.hourlyRate)),
         printRushCost: savedEstimate ? money(savedEstimate.costs.rush) : document.getElementById("rushCost").textContent,
+        printTightToleranceLabel: printQuote.tightToleranceEnabled
+          ? `Tight tolerance surcharge (${tightTolerancePercent}%)`
+          : "Tight tolerance surcharge (off)",
+        printTightToleranceCost: money(tightToleranceCost),
         printCustomToolingLabel: `Custom tooling (${tooling.percent}%)`,
         printCustomToolingCost: money(tooling.customer),
         printTotal: savedEstimate ? money(total) : document.getElementById("totalCost").textContent,
