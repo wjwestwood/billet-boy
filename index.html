@@ -2290,7 +2290,9 @@
         printRushLabel: "Rush surcharge",
         printFeatures: features.join(", ") || "None specified",
         printNotes: printQuote.notes || "None",
-        printMaterialCost: savedEstimate ? money(savedEstimate.costs.material) : document.getElementById("materialCost").textContent,
+        printMaterialCost: printQuote.customerProvidesMaterial
+          ? "Customer provided"
+          : savedEstimate ? money(savedEstimate.costs.material) : document.getElementById("materialCost").textContent,
         printLaborLabel: "Machining labour",
         printLaborCost: money(laborCost + laborPita),
         printSetupLabel: `Setup (${numberOrZero(printQuote.setupHours)} hr)`,
