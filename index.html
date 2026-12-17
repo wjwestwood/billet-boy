@@ -473,8 +473,9 @@
       .print-title h1 { margin: 0; font-size: 20pt; letter-spacing: 0; }
       .print-estimate-number { margin-left: 6px; font-size: .52em; font-weight: 600; }
       .print-title p { margin: 0; color: #444; font-size: 9pt; white-space: nowrap; }
-      .print-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin: 12px 0 18px; }
+      .print-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; margin: 12px 0 9px; }
       .print-overview:not(.has-image) { grid-template-columns: 1fr; }
+      .print-overview + h2 { margin-top: 9px; }
       .print-part-image { display: block; width: 100%; max-width: 100%; max-height: 60mm; margin: 0; object-fit: contain; }
       .print-part-image[hidden] { display: none; }
       .print-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-content: start; margin: 0; }
@@ -870,7 +871,6 @@
         <div class="print-meta">
           <div class="print-meta-column">
             <div><span>Customer</span><strong id="printCustomer">—</strong></div>
-            <div><span>Quantity</span><strong id="printQuantity">—</strong></div>
             <div><span>Finished size</span><strong id="printDimensions">—</strong></div>
             <div><span>Machining features</span><strong id="printFeatures">—</strong></div>
           </div>
@@ -883,7 +883,7 @@
         </div>
         <img id="printPartImage" class="print-part-image" alt="Part screenshot" hidden>
       </div>
-      <h2>Estimate</h2>
+      <h2>Estimate <span id="printEstimateQuantity"></span></h2>
       <table class="print-table print-costs">
         <tbody>
           <tr><th scope="row">Stock material</th><td id="printMaterialCost"></td></tr>
@@ -2294,7 +2294,7 @@
         printEstimateNumber: savedEstimate ? savedEstimate.estimateNumber : ensureEstimateNumber(),
         printCustomer: printQuote.customer || "—",
         printPartName: printQuote.partName || "Unnamed part",
-        printQuantity: `${quantity} ${quantity === 1 ? "pc" : "pcs"}`,
+        printEstimateQuantity: `(${quantity} ${quantity === 1 ? "PC" : "PCS"})`,
         printDimensions: `${printQuote.diameter || "?"}Ø x ${printQuote.length || "?"} ${printQuote.unit}`,
         printMaterial: materialName(printQuote),
         printRush: printQuote.rushEnabled ? "Yes" : "No",
